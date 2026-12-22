@@ -12,6 +12,35 @@ function base64Url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
+function fromBase64Url(str: string): Buffer {
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (str.length % 4)) % 4);
+  return Buffer.from(padded, 'base64');
+}
+
+function sealState(payload: object, secret: string): string {
+  const key = crypto.createHash('sha256').update(`studio-oauth:${secret}`).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const enc = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${base64Url(iv)}.${base64Url(tag)}.${base64Url(enc)}`;
+}
+
+function unsealState<T>(token: string, secret: string): T | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const [ivB64, tagB64, encB64] = parts;
+    const key = crypto.createHash('sha256').update(`studio-oauth:${secret}`).digest();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, fromBase64Url(ivB64!));
+    decipher.setAuthTag(fromBase64Url(tagB64!));
+    const dec = Buffer.concat([decipher.update(fromBase64Url(encB64!)), decipher.final()]);
+    return JSON.parse(dec.toString('utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Integrates Studio Web UI with the Core Platform Auth App (OIDC / OAuth2 + PKCE)
  * for Google & GitHub Sign-In without duplicating user management.
@@ -53,14 +82,13 @@ export function createOAuthRouter(deps: OAuthRouterDeps): Hono {
     }
 
     const projectId = (c.req.query('projectId') ?? '00000000-0000-0000-0000-000000000001').trim();
-    const state = base64Url(crypto.randomBytes(24));
     const codeVerifier = base64Url(crypto.randomBytes(32));
     const codeChallenge = base64Url(crypto.createHash('sha256').update(codeVerifier).digest());
 
-    await cache.set(
-      `oauth:state:${state}`,
-      JSON.stringify({ codeVerifier, projectId, provider }),
-      600,
+    // Stateless AES-256-GCM sealed state: survives Render restarts & multi-instance without Redis
+    const state = sealState(
+      { codeVerifier, projectId, provider, exp: Date.now() + 10 * 60 * 1000 },
+      env.TOKEN_HASH_PEPPER,
     );
 
     const authorizeUrl = new URL(`${env.AUTH_SERVICE_PUBLIC_URL}/auth`);
@@ -91,14 +119,14 @@ export function createOAuthRouter(deps: OAuthRouterDeps): Hono {
       return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
     }
 
-    const rawState = await cache.get(`oauth:state:${state}`);
-    await cache.del(`oauth:state:${state}`);
-    if (!rawState) {
+    const saved = unsealState<{ codeVerifier: string; projectId: string; provider: string; exp: number }>(
+      state,
+      env.TOKEN_HASH_PEPPER,
+    );
+    if (!saved || Date.now() > saved.exp) {
       const hash = new URLSearchParams({ auth_error: 'OAuth state expired or invalid. Please try signing in again.' }).toString();
       return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
     }
-
-    const saved = JSON.parse(rawState) as { codeVerifier: string; projectId: string; provider: string };
 
     const form = new URLSearchParams({
       grant_type: 'authorization_code',
