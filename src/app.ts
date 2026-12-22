@@ -58,6 +58,7 @@ export function createStudioApp(deps: {
 
   // Global error handler (never leak raw secrets or stack traces in production)
   app.onError((err, c) => {
+    console.error(`[studio-service] ${c.req.method} ${c.req.path} ->`, err);
     const status = (err as { status?: number }).status ?? 500;
     const message = status >= 500 && deps.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message;
     return c.json({ error: message }, status as 400 | 401 | 403 | 404 | 409 | 422 | 500);

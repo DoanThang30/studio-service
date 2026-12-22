@@ -547,6 +547,14 @@ export class MemoryStudioStore implements StudioStore {
   }
 }
 
+function toStableUuid(raw: string): string {
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)) {
+    return raw;
+  }
+  const hex = crypto.createHash('sha256').update(raw || 'anonymous').digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 // ============================================================================
 // PostgreSQL StudioStore (Supabase PgBouncer Pooler port 6543, `svc_studio.*`)
 // ============================================================================
@@ -559,8 +567,14 @@ export class PostgresStudioStore implements StudioStore {
       throw new Error(`Invalid DB_SCHEMA: ${schema}`);
     }
     this.schema = schema;
+    const needsSsl = /supabase|sslmode=require|sslmode=verify/i.test(databaseUrl);
+    // Strip sslmode from URL so pg v8 uses explicit ssl: { rejectUnauthorized: false } cleanly
+    const cleanUrl = needsSsl
+      ? databaseUrl.replace(/([?&])sslmode=[^&]*(&?)/gi, (_, p1, p2) => (p1 === '?' && p2 ? '?' : p2 ? p1 : ''))
+      : databaseUrl;
     this.pool = new Pool({
-      connectionString: databaseUrl,
+      connectionString: cleanUrl,
+      ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
       max,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
@@ -937,17 +951,19 @@ export class PostgresStudioStore implements StudioStore {
   }
 
   async getOrCreateEntitlement(projectId: string, ownerUserId: string) {
+    const safeOwner = toStableUuid(ownerUserId);
     const res = await this.pool.query<ProjectEntitlement>(
       `INSERT INTO ${this.t('project_entitlements')} (id, project_id, owner_user_id)
        VALUES ($1, $2, $3)
        ON CONFLICT (project_id) DO UPDATE SET updated_at = ${this.t('project_entitlements')}.updated_at
        RETURNING *`,
-      [crypto.randomUUID(), projectId, ownerUserId],
+      [crypto.randomUUID(), projectId, safeOwner],
     );
     return res.rows[0];
   }
 
   async unlockProjectExport(projectId: string, ownerUserId: string, planType: 'PAY_PER_EXPORT' | 'SUBSCRIPTION' = 'PAY_PER_EXPORT') {
+    const safeOwner = toStableUuid(ownerUserId);
     const res = await this.pool.query<ProjectEntitlement>(
       `INSERT INTO ${this.t('project_entitlements')} (id, project_id, owner_user_id, plan_type, export_unlocked, unlocked_at)
        VALUES ($1, $2, $3, $4, TRUE, NOW())
@@ -957,7 +973,7 @@ export class PostgresStudioStore implements StudioStore {
          unlocked_at = COALESCE(${this.t('project_entitlements')}.unlocked_at, NOW()),
          updated_at = NOW()
        RETURNING *`,
-      [crypto.randomUUID(), projectId, ownerUserId, planType],
+      [crypto.randomUUID(), projectId, safeOwner, planType],
     );
     return res.rows[0];
   }
