@@ -146,5 +146,53 @@ export function createOAuthRouter(deps: OAuthRouterDeps): Hono {
     }
   });
 
+  // Direct API login (Email + Password) calling Aegis Auth POST /token (grant_type=password) — NO UI redirect!
+  app.post('/auth/login-password', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { email?: string; password?: string };
+    const email = (body.email ?? '').trim();
+    const password = body.password ?? '';
+    if (!email || !password) {
+      return c.json({ error: 'Email and password are required' }, 400);
+    }
+
+    const form = new URLSearchParams({
+      grant_type: 'password',
+      username: email,
+      password,
+      client_id: env.AUTH_CLIENT_ID,
+      scope: 'openid profile email',
+    });
+    if (env.AUTH_CLIENT_SECRET) {
+      form.set('client_secret', env.AUTH_CLIENT_SECRET);
+    }
+
+    try {
+      const res = await fetch(`${env.AUTH_SERVICE_PUBLIC_URL}/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: form.toString(),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        access_token?: string;
+        id_token?: string;
+        error?: string;
+        error_description?: string;
+      };
+      if (!res.ok) {
+        return c.json(
+          { error: data.error_description || data.error || `Auth App rejected login (HTTP ${res.status})` },
+          res.status === 400 || res.status === 401 ? 401 : 502,
+        );
+      }
+      const token = data.access_token || data.id_token || '';
+      if (!token) {
+        return c.json({ error: 'Auth App returned no access_token' }, 502);
+      }
+      return c.json({ access_token: token });
+    } catch (err) {
+      return c.json({ error: `Cannot reach Auth App: ${err instanceof Error ? err.message : 'network error'}` }, 502);
+    }
+  });
+
   return app;
 }

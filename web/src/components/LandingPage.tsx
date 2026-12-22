@@ -92,8 +92,36 @@ export function LandingPage({
 }: Props) {
   const [actIndex, setActIndex] = useState(0);
   const [loginOpen, setLoginOpen] = useState(Boolean(authError));
+  const [loginMode, setLoginMode] = useState<'account' | 'token'>('account');
   const [projectId, setProjectId] = useState(defaultProjectId);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(authError);
+
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginBusy(true);
+    setModalError(null);
+    try {
+      const res = await fetch(`${apiBase}/api/v1/auth/login-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string };
+      if (!res.ok || !data.access_token) {
+        setModalError(data.error || `Login failed (${res.status})`);
+        return;
+      }
+      onTokenLogin(projectId.trim() || defaultProjectId, data.access_token);
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Network error');
+    } finally {
+      setLoginBusy(false);
+    }
+  };
 
   useEffect(() => {
     const id = setInterval(() => setActIndex((i) => (i + 1) % DEMO_ACTS.length), 3400);
@@ -563,75 +591,139 @@ export function LandingPage({
                 </button>
               </div>
 
-              {authError && (
+              {(modalError || authError) && (
                 <div className="mt-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-                  {authError}
+                  {modalError || authError}
                 </div>
               )}
 
               {/* OAuth Providers */}
-              <div className="mt-5 grid grid-cols-1 gap-2.5">
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => startOAuth('google')}
-                  className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-slate-100"
+                  className="flex items-center justify-center gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-slate-100"
                 >
                   <GoogleIcon />
-                  {isVi ? 'Tiếp tục với Google' : 'Continue with Google'}
+                  Google
                 </button>
                 <button
                   type="button"
                   onClick={() => startOAuth('github')}
-                  className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800"
                 >
                   <GitHubIcon />
-                  {isVi ? 'Tiếp tục với GitHub' : 'Continue with GitHub'}
+                  GitHub
                 </button>
               </div>
 
-              <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-slate-500">
-                <span className="h-px flex-1 bg-white/10" />
-                {isVi ? 'Hoặc dùng Token / Admin Secret' : 'Or Direct Token / Admin Secret'}
-                <span className="h-px flex-1 bg-white/10" />
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  onTokenLogin(projectId.trim() || defaultProjectId, token.trim());
-                }}
-                className="space-y-3"
-              >
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-300">Project ID (UUID)</span>
-                  <input
-                    type="text"
-                    required
-                    value={projectId}
-                    onChange={(e) => setProjectId(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-300">Access Token / STUDIO_ADMIN_SECRET</span>
-                  <input
-                    type="password"
-                    required
-                    value={token}
-                    onChange={(e) => setToken(e.target.value)}
-                    placeholder="STUDIO_ADMIN_SECRET or OIDC JWT"
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
-                  />
-                </label>
-
+              {/* Mode Switcher: Direct API Email/Password vs Admin/Token */}
+              <div className="mt-5 flex rounded-lg border border-white/10 bg-slate-950 p-1 text-xs">
                 <button
-                  type="submit"
-                  className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 hover:brightness-110"
+                  type="button"
+                  onClick={() => {
+                    setLoginMode('account');
+                    setModalError(null);
+                  }}
+                  className={`flex-1 rounded-md py-1.5 font-medium transition ${
+                    loginMode === 'account' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
                 >
-                  {isVi ? 'Mở không gian làm việc' : 'Open Studio Workspace'}
+                  {isVi ? 'Email & Mật khẩu (API)' : 'Email & Password (API)'}
                 </button>
-              </form>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMode('token');
+                    setModalError(null);
+                  }}
+                  className={`flex-1 rounded-md py-1.5 font-medium transition ${
+                    loginMode === 'token' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {isVi ? 'Admin Secret / JWT' : 'Admin Secret / JWT'}
+                </button>
+              </div>
+
+              {loginMode === 'account' ? (
+                <form onSubmit={handlePasswordLogin} className="mt-4 space-y-3">
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-300">Project ID (UUID)</span>
+                    <input
+                      type="text"
+                      required
+                      value={projectId}
+                      onChange={(e) => setProjectId(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-300">Email</span>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-300">{isVi ? 'Mật khẩu' : 'Password'}</span>
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={loginBusy}
+                    className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 hover:brightness-110 disabled:opacity-50"
+                  >
+                    {loginBusy ? (isVi ? 'Đang đăng nhập...' : 'Signing in...') : isVi ? 'Đăng nhập' : 'Sign In'}
+                  </button>
+                </form>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onTokenLogin(projectId.trim() || defaultProjectId, token.trim());
+                  }}
+                  className="mt-4 space-y-3"
+                >
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-300">Project ID (UUID)</span>
+                    <input
+                      type="text"
+                      required
+                      value={projectId}
+                      onChange={(e) => setProjectId(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-300">Access Token / STUDIO_ADMIN_SECRET</span>
+                    <input
+                      type="password"
+                      required
+                      value={token}
+                      onChange={(e) => setToken(e.target.value)}
+                      placeholder="STUDIO_ADMIN_SECRET or OIDC JWT"
+                      className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 hover:brightness-110"
+                  >
+                    {isVi ? 'Mở không gian làm việc' : 'Open Studio Workspace'}
+                  </button>
+                </form>
+              )}
             </motion.div>
           </motion.div>
         )}
