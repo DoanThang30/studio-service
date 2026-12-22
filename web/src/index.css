@@ -2,55 +2,38 @@
 
 html, body, #root {
   height: 100%;
-  background-color: #05060b;
+  background-color: #ffffff;
+  color: #0a0a0b;
 }
 
-@keyframes auroraShift {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.55;
-  }
-  50% {
-    transform: translate3d(4%, -3%, 0) scale(1.12);
-    opacity: 0.85;
-  }
-}
-
-@keyframes textShimmer {
+@keyframes beamDash {
   0% {
-    background-position: 0% 50%;
+    stroke-dashoffset: 48;
   }
   100% {
-    background-position: 200% 50%;
+    stroke-dashoffset: 0;
   }
 }
 
-@keyframes gridScroll {
+@keyframes marqueeSlide {
   0% {
-    background-position: 0 0;
+    transform: translateX(0%);
   }
   100% {
-    background-position: 0 48px;
+    transform: translateX(-50%);
   }
 }
 
-.animate-aurora {
-  animation: auroraShift 12s ease-in-out infinite;
+.animate-beam {
+  stroke-dasharray: 6 6;
+  animation: beamDash 1.2s linear infinite;
 }
 
-.animate-aurora-delayed {
-  animation: auroraShift 16s ease-in-out infinite reverse;
+.animate-marquee {
+  animation: marqueeSlide 24s linear infinite;
 }
 
-.animate-shimmer-text {
-  background-size: 200% auto;
-  animation: textShimmer 5s linear infinite;
-}
-
-.perspective-grid {
-  background-image:
-    linear-gradient(to right, rgba(99, 102, 241, 0.14) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(99, 102, 241, 0.14) 1px, transparent 1px);
-  background-size: 48px 48px;
-  animation: gridScroll 3.5s linear infinite;
+.editorial-dots {
+  background-image: radial-gradient(rgba(10, 10, 11, 0.12) 1px, transparent 1px);
+  background-size: 20px 20px;
 }

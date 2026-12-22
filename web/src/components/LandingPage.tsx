@@ -1,20 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-  ArrowRight,
-  Bot,
-  CheckCircle2,
-  Code2,
-  Cpu,
-  Database,
-  KeyRound,
-  Layers,
-  PackageCheck,
-  ShieldCheck,
-  Sparkles,
-  Terminal,
-  X,
-  Zap,
-} from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, KeyRound, Terminal, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Locale } from '../i18n';
 
@@ -30,22 +15,10 @@ interface Props {
 function GoogleIcon() {
   return (
     <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.62H1.28a12 12 0 0 0 0 10.76l4-3.09Z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.87 8.88 4.76 12 4.76Z"
-      />
+      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z" />
+      <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.62H1.28a12 12 0 0 0 0 10.76l4-3.09Z" />
+      <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.87 8.88 4.76 12 4.76Z" />
     </svg>
   );
 }
@@ -58,27 +31,30 @@ function GitHubIcon() {
   );
 }
 
-const DEMO_ACTS = [
+const DARK_MODES = [
   {
-    step: '01',
-    cmd: 'mcp.call("define_entity_schemas", { entities: ["products", "orders"] })',
-    status: 'Schema synced to Supabase JSONB',
-    badge: 'Synced v2',
-    accent: 'from-indigo-500 to-cyan-400',
+    key: 'Agents',
+    titleEn: 'Autonomous MCP v2 Agents',
+    titleVi: 'AI Agent qua Remote MCP v2',
+    descEn: 'Connect Cursor, Claude Code, and Windsurf over stateless Streamable HTTP (2026-07-28) with 10 Zod-validated tools.',
+    descVi: 'Kết nối Cursor, Claude Code, Windsurf qua Streamable HTTP stateless với 10 công cụ chuẩn Zod v4.',
+    snippet: `POST /mcp/demo-shop HTTP/1.1\nMCP-Protocol-Version: 2026-07-28\nMcp-Method: tools/call\nMcp-Name: define_entity_schemas\n\n→ 200 OK { "collections": ["products", "orders"], "version": 4 }`,
   },
   {
-    step: '02',
-    cmd: 'mcp.call("upsert_workspace_files", { files: ["/src/App.tsx", "/src/Checkout.tsx"] })',
-    status: 'Live Sandpack compiled in 180ms • 0 server build cost',
-    badge: 'Synced v3',
-    accent: 'from-violet-500 to-fuchsia-400',
+    key: 'Code',
+    titleEn: 'Zero-Lock-In Multi-Language Export',
+    titleVi: 'Xuất Mã Nguồn Đa Ngôn Ngữ Sạch',
+    descEn: 'Generate clean TypeScript (Hono), C# (.NET 9), or Go (Fiber) backends + dynamic docker-compose.yml verified by Hard-Fail SecretScrubber.',
+    descVi: 'Sinh trọn bộ Backend Node / .NET 9 / Go + docker-compose.yml động, kiểm duyệt tuyệt đối bởi Hard-Fail SecretScrubber.',
+    snippet: `studio.export({\n  target_backend_lang: "go",\n  doc_locale: "vi",\n  include_seed_sql: true\n})\n\n✓ SecretScrubber: 0 leaks found\n✓ Archive ready: studio-export-a91f.zip`,
   },
   {
-    step: '03',
-    cmd: 'studio.export({ lang: "go", scrubber: "HARD_FAIL", compose: "DYNAMIC" })',
-    status: 'SecretScrubber PASSED • Clean .zip ready for production',
-    badge: 'Export Ready',
-    accent: 'from-emerald-400 to-teal-300',
+    key: 'Studio',
+    titleEn: 'Instant Sandpack & Live Core Services',
+    titleVi: 'Preview Sandpack & 6+ Microservices Thật',
+    descEn: 'Compile React + Tailwind in-browser at zero server cost, wired live to Auth OIDC, PayOS, R2 Storage, AI RAG, Meilisearch & OSRM.',
+    descVi: 'Biên dịch React + Tailwind ngay trên trình duyệt, kết nối trực tiếp Auth, PayOS, R2, AI RAG, Search & Geo.',
+    snippet: `SSE ← workspace_updated (Synced v5)\nSandbox CRUD: 42 records • exact total_items\nSandpack Preview: 180ms hot-reload\nSelf-Heal Feed: 0 unresolved errors`,
   },
 ];
 
@@ -90,7 +66,8 @@ export function LandingPage({
   authError,
   onTokenLogin,
 }: Props) {
-  const [actIndex, setActIndex] = useState(0);
+  const isVi = locale === 'vi';
+  const [darkIdx, setDarkIdx] = useState(1); // Highlight "Code" by default like the reference
   const [loginOpen, setLoginOpen] = useState(Boolean(authError));
   const [loginMode, setLoginMode] = useState<'account' | 'token'>('account');
   const [projectId, setProjectId] = useState(defaultProjectId);
@@ -99,6 +76,18 @@ export function LandingPage({
   const [token, setToken] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
   const [modalError, setModalError] = useState<string | null>(authError);
+
+  useEffect(() => {
+    const t = setInterval(() => setDarkIdx((i) => (i + 1) % DARK_MODES.length), 4500);
+    return () => clearInterval(t);
+  }, []);
+
+  const activeDark = DARK_MODES[darkIdx]!;
+
+  const startOAuth = (provider: 'google' | 'github') => {
+    const pid = encodeURIComponent(projectId.trim() || defaultProjectId);
+    window.location.href = `${apiBase}/api/v1/auth/login/${provider}?projectId=${pid}`;
+  };
 
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,120 +112,47 @@ export function LandingPage({
     }
   };
 
-  useEffect(() => {
-    const id = setInterval(() => setActIndex((i) => (i + 1) % DEMO_ACTS.length), 3400);
-    return () => clearInterval(id);
-  }, []);
-
-  const isVi = locale === 'vi';
-  const activeAct = DEMO_ACTS[actIndex]!;
-
-  const startOAuth = (provider: 'google' | 'github') => {
-    const pid = encodeURIComponent(projectId.trim() || defaultProjectId);
-    window.location.href = `${apiBase}/api/v1/auth/login/${provider}?projectId=${pid}`;
-  };
-
-  const features = [
-    {
-      icon: Bot,
-      color: 'text-indigo-400',
-      glow: 'group-hover:border-indigo-500/50',
-      title: isVi ? 'Remote MCP v2 (2026-07-28)' : 'Remote MCP v2 (2026-07-28)',
-      desc: isVi
-        ? 'Kết nối thẳng Cursor, Claude Code, Windsurf qua Streamable HTTP stateless với 10 công cụ chuẩn Zod v4.'
-        : 'Connect Cursor, Claude Code & Windsurf over stateless Streamable HTTP with 10 Zod-validated tools.',
-    },
-    {
-      icon: Zap,
-      color: 'text-amber-400',
-      glow: 'group-hover:border-amber-500/50',
-      title: isVi ? 'Sandpack Preview Tức Thì' : 'Zero-Cost Sandpack Preview',
-      desc: isVi
-        ? 'Biên dịch React + Tailwind trực tiếp trên trình duyệt, tự reload qua SSE và tự gửi lỗi để AI Agent tự sửa.'
-        : 'In-browser React + Tailwind compilation with SSE live reload and autonomous AI self-heal error loop.',
-    },
-    {
-      icon: Database,
-      color: 'text-cyan-400',
-      glow: 'group-hover:border-cyan-500/50',
-      title: isVi ? 'Generic Sandbox CRUD API' : 'Generic Sandbox CRUD API',
-      desc: isVi
-        ? 'Khai báo bảng nghiệp vụ tức thì trên Supabase JSONB, hỗ trợ 8 toán tử lọc, tìm kiếm & phân trang chuẩn.'
-        : 'Instant schema-less business tables on Supabase JSONB with 8 filter operators and exact pagination.',
-    },
-    {
-      icon: Layers,
-      color: 'text-fuchsia-400',
-      glow: 'group-hover:border-fuchsia-500/50',
-      title: isVi ? '6+ Core Microservices Thật' : '6+ Live Core Microservices',
-      desc: isVi
-        ? 'Tích hợp sẵn Auth OIDC, PayOS/Stripe, Notification, R2 File Storage, AI RAG, Meilisearch & OSRM Geo.'
-        : 'Plug directly into Auth OIDC, PayOS/Stripe, Notifications, R2 Files, AI RAG, Meilisearch & OSRM Geo.',
-    },
-    {
-      icon: ShieldCheck,
-      color: 'text-emerald-400',
-      glow: 'group-hover:border-emerald-500/50',
-      title: isVi ? 'Hard-Fail SecretScrubber' : 'Hard-Fail SecretScrubber',
-      desc: isVi
-        ? 'Quét bắt buộc mọi khóa bí mật, URI database/Redis và JWT trước khi đóng gói — tuyệt đối không rò rỉ.'
-        : 'Mandatory post-assembly scan for platform keys, DB/Redis URIs & JWTs — aborts hard on any leak.',
-    },
-    {
-      icon: PackageCheck,
-      color: 'text-sky-400',
-      glow: 'group-hover:border-sky-500/50',
-      title: isVi ? 'Xuất Mã Nguồn Đa Ngôn Ngữ' : 'Multi-Language .zip Export',
-      desc: isVi
-        ? 'Một cú click xuất trọn bộ Frontend + Backend (Node / .NET 9 / Go) + docker-compose.yml không khóa nền tảng.'
-        : 'One-click vendor-lock-in-free export for TypeScript/Hono, C#/.NET 9, or Go/Fiber + dynamic Compose.',
-    },
-  ];
-
   return (
-    <div className="relative min-h-full overflow-x-hidden bg-[#05060b] text-slate-100 selection:bg-indigo-500/30">
-      {/* Cinematic Animated Background */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="animate-aurora absolute -left-32 -top-32 h-[540px] w-[540px] rounded-full bg-indigo-600/25 blur-[130px]" />
-        <div className="animate-aurora-delayed absolute -right-24 top-1/4 h-[500px] w-[500px] rounded-full bg-fuchsia-600/20 blur-[140px]" />
-        <div className="animate-aurora absolute bottom-0 left-1/3 h-[420px] w-[420px] rounded-full bg-emerald-500/15 blur-[130px]" />
-        <div
-          className="perspective-grid absolute inset-x-0 bottom-0 h-[45vh] opacity-35"
-          style={{
-            maskImage: 'linear-gradient(to top, black 10%, transparent 100%)',
-            WebkitMaskImage: 'linear-gradient(to top, black 10%, transparent 100%)',
-          }}
-        />
-      </div>
-
-      {/* Floating Glass Navbar */}
-      <header className="sticky top-0 z-40 border-b border-white/5 bg-[#05060b]/70 backdrop-blur-xl">
+    <div className="min-h-full bg-white text-[#0a0a0b] antialiased selection:bg-[#E10613] selection:text-white">
+      {/* 1. SWISS EDITORIAL NAVBAR */}
+      <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 shadow-lg shadow-indigo-500/30">
-              <Sparkles className="h-4.5 w-4.5 text-white" />
-            </div>
-            <div>
-              <span className="text-sm font-bold tracking-tight text-white">Core Platform</span>
-              <span className="ml-1.5 rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-300">
-                STUDIO
-              </span>
-            </div>
+            <span className="flex h-5 w-5 items-center justify-center bg-[#E10613] text-[10px] font-black text-white">
+              C
+            </span>
+            <span className="text-sm font-bold tracking-tight text-[#0a0a0b]">Core</span>
+            <span className="font-mono text-[10px] uppercase tracking-widest text-neutral-400">/ Studio</span>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="flex overflow-hidden rounded-lg border border-white/10 bg-white/5 text-xs">
+          <nav className="hidden items-center gap-7 text-xs font-medium text-neutral-600 md:flex">
+            <a href="#systems" className="transition hover:text-[#0a0a0b]">
+              {isVi ? 'Hệ thống' : 'Systems'}
+            </a>
+            <a href="#architecture" className="transition hover:text-[#0a0a0b]">
+              {isVi ? 'Kiến trúc' : 'Architecture'}
+            </a>
+            <a href="#intelligence" className="transition hover:text-[#0a0a0b]">
+              {isVi ? 'Nền tảng' : 'Platform'}
+            </a>
+            <a href="#ecosystem" className="transition hover:text-[#0a0a0b]">
+              {isVi ? 'Modules' : 'Modules'}
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2.5">
+            <div className="flex border border-neutral-200 text-[11px] font-semibold">
               <button
                 type="button"
                 onClick={() => onLocaleChange('en')}
-                className={`px-2.5 py-1 font-medium transition ${locale === 'en' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                className={`px-2 py-1 transition ${locale === 'en' ? 'bg-[#0a0a0b] text-white' : 'text-neutral-500 hover:text-[#0a0a0b]'}`}
               >
                 EN
               </button>
               <button
                 type="button"
                 onClick={() => onLocaleChange('vi')}
-                className={`px-2.5 py-1 font-medium transition ${locale === 'vi' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                className={`px-2 py-1 transition ${locale === 'vi' ? 'bg-[#0a0a0b] text-white' : 'text-neutral-500 hover:text-[#0a0a0b]'}`}
               >
                 VI
               </button>
@@ -245,7 +161,7 @@ export function LandingPage({
             <button
               type="button"
               onClick={() => setLoginOpen(true)}
-              className="rounded-lg border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/10"
+              className="hidden border border-neutral-300 px-3.5 py-1.5 text-xs font-semibold text-[#0a0a0b] transition hover:border-[#0a0a0b] sm:inline-block"
             >
               {isVi ? 'Đăng nhập' : 'Sign In'}
             </button>
@@ -253,356 +169,486 @@ export function LandingPage({
             <button
               type="button"
               onClick={() => setLoginOpen(true)}
-              className="hidden items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 px-4 py-1.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 sm:inline-flex"
+              className="bg-[#E10613] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#c10510]"
             >
-              {isVi ? 'Mở Studio' : 'Launch Studio'}
-              <ArrowRight className="h-3.5 w-3.5" />
+              {isVi ? 'Mở Studio' : 'Start Building'}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <main className="relative z-10 mx-auto max-w-7xl px-6 pb-24 pt-14 lg:pt-20">
+      {/* 2. HERO SECTION (Slide 4: "Build intelligence at the core.") */}
+      <section className="relative overflow-hidden border-b border-neutral-200 bg-white">
         {authError && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mx-auto mb-8 max-w-xl rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-center text-xs text-rose-200 backdrop-blur"
-          >
+          <div className="border-b border-rose-200 bg-rose-50 px-6 py-2.5 text-center text-xs font-medium text-rose-700">
             {authError}
-          </motion.div>
+          </div>
         )}
 
-        <div className="mx-auto max-w-4xl text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-4 py-1.5 text-xs font-medium text-indigo-200 shadow-inner shadow-indigo-500/20"
-          >
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            MCP v2 (2026-07-28) • Live Sandpack • Auth App OIDC
-          </motion.div>
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-6 pb-16 pt-16 lg:grid-cols-12 lg:items-end lg:pt-24">
+          <div className="lg:col-span-7">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45 }}
+              className="mb-5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#E10613]"
+            >
+              <span className="h-2 w-2 bg-[#E10613]" />
+              MCP v2 · 2026-07-28 · Sandpack Studio
+            </motion.div>
 
-          <motion.h1
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.08 }}
-            className="mt-7 text-4xl font-extrabold tracking-tight text-white sm:text-6xl lg:text-7xl lg:leading-[1.06]"
-          >
-            {isVi ? (
-              <>
-                Xây Dựng SaaS Full-Stack{' '}
-                <span className="animate-shimmer-text bg-gradient-to-r from-indigo-400 via-fuchsia-400 to-emerald-300 bg-clip-text text-transparent">
-                  Tốc Độ AI.
-                </span>
-              </>
-            ) : (
-              <>
-                Ship Full-Stack SaaS{' '}
-                <span className="animate-shimmer-text bg-gradient-to-r from-indigo-400 via-fuchsia-400 to-emerald-300 bg-clip-text text-transparent">
-                  at AI Speed.
-                </span>
-              </>
-            )}
-          </motion.h1>
+            <motion.h1
+              initial={{ opacity: 0, y: 26 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              className="text-5xl font-bold tracking-[-0.04em] text-[#0a0a0b] sm:text-7xl lg:text-[82px] lg:leading-[0.98]"
+            >
+              {isVi ? (
+                <>
+                  Xây dựng lõi
+                  <br />
+                  thông minh
+                  <br />
+                  ngay từ đầu.
+                </>
+              ) : (
+                <>
+                  Build
+                  <br />
+                  intelligence at
+                  <br />
+                  the core.
+                </>
+              )}
+            </motion.h1>
+          </div>
 
-          <motion.p
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.16 }}
-            className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg"
-          >
-            {isVi
-              ? 'Kết nối Cursor, Claude Code hoặc Windsurf vào Remote MCP Server riêng của dự án. Preview trực tiếp trên trình duyệt cùng 6+ Core Microservices thật và xuất trọn bộ mã nguồn sạch .zip không khóa nền tảng.'
-              : 'Plug Cursor, Claude Code, or Windsurf directly into your project’s Remote MCP Server. Preview live in-browser against 6+ real Core Microservices and export clean, vendor-lock-in-free production code.'}
-          </motion.p>
-
-          {/* OAuth Google / GitHub + Admin CTAs */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.24 }}
-            className="mt-9 flex flex-wrap items-center justify-center gap-3.5"
+            transition={{ duration: 0.65, delay: 0.14 }}
+            className="space-y-6 lg:col-span-5 lg:pb-2"
           >
-            <button
-              type="button"
-              onClick={() => startOAuth('google')}
-              className="group flex items-center gap-2.5 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-950 shadow-xl shadow-white/10 transition hover:-translate-y-0.5 hover:bg-slate-100"
-            >
-              <GoogleIcon />
-              {isVi ? 'Tiếp tục với Google' : 'Continue with Google'}
-            </button>
+            <p className="max-w-md text-sm leading-relaxed text-neutral-600 sm:text-base">
+              {isVi
+                ? 'Kết nối AI coding agent của bạn qua Remote MCP v2, preview tức thì bằng Sandpack trên 6+ Core Microservices thật và xuất mã nguồn sạch không khóa nền tảng.'
+                : 'Connect your AI coding agents over Remote MCP v2, preview live in Sandpack against 6+ real Core Microservices, and export clean, vendor-lock-in-free production code.'}
+            </p>
 
-            <button
-              type="button"
-              onClick={() => startOAuth('github')}
-              className="group flex items-center gap-2.5 rounded-xl border border-white/15 bg-slate-900/90 px-5 py-3 text-sm font-semibold text-white shadow-xl transition hover:-translate-y-0.5 hover:border-white/30 hover:bg-slate-800"
-            >
-              <GitHubIcon />
-              {isVi ? 'Tiếp tục với GitHub' : 'Continue with GitHub'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setLoginOpen(true)}
+                className="inline-flex items-center gap-2 bg-[#0a0a0b] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-[#E10613]"
+              >
+                {isVi ? 'Mở Studio Workspace' : 'Launch Studio'}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setLoginOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-4 py-3 text-sm font-medium text-indigo-200 transition hover:-translate-y-0.5 hover:bg-indigo-500/20"
-            >
-              <KeyRound className="h-4 w-4" />
-              {isVi ? 'Admin / Token' : 'Admin / Token'}
-            </button>
+              <button
+                type="button"
+                onClick={() => startOAuth('google')}
+                className="inline-flex items-center gap-2 border border-neutral-300 bg-white px-4 py-3 text-xs font-semibold text-[#0a0a0b] transition hover:border-[#0a0a0b]"
+              >
+                <GoogleIcon />
+                Google
+              </button>
+
+              <button
+                type="button"
+                onClick={() => startOAuth('github')}
+                className="inline-flex items-center gap-2 border border-neutral-300 bg-white px-4 py-3 text-xs font-semibold text-[#0a0a0b] transition hover:border-[#0a0a0b]"
+              >
+                <GitHubIcon />
+                GitHub
+              </button>
+            </div>
           </motion.div>
         </div>
 
-        {/* Cinematic Interactive 3D Hero Stage */}
-        <motion.div
-          initial={{ opacity: 0, y: 40, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.85, delay: 0.32 }}
-          className="relative mx-auto mt-16 max-w-5xl"
-        >
-          <div className="absolute -inset-1 rounded-3xl bg-gradient-to-r from-indigo-500/40 via-fuchsia-500/30 to-emerald-400/40 opacity-60 blur-2xl" />
-          <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0b0d17]/90 shadow-2xl backdrop-blur-xl">
-            {/* Window Chrome */}
-            <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.02] px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span className="h-3 w-3 rounded-full bg-rose-500/80" />
-                <span className="h-3 w-3 rounded-full bg-amber-400/80" />
-                <span className="h-3 w-3 rounded-full bg-emerald-400/80" />
-                <span className="ml-3 font-mono text-xs text-slate-400">
-                  studio-service · POST /mcp/demo-shop · Streamable HTTP
-                </span>
+        {/* Cinematic Crimson Red Kinetic Strip (Bottom of Hero like Slide 4) */}
+        <div className="relative overflow-hidden bg-[#E10613] py-6 text-white">
+          <div className="animate-marquee flex w-max items-center gap-12 whitespace-nowrap font-mono text-xs font-bold uppercase tracking-[0.25em]">
+            {Array.from({ length: 2 }).map((_, dup) => (
+              <div key={dup} className="flex items-center gap-12">
+                <span>REMOTE MCP V2 (2026-07-28)</span>
+                <span>●</span>
+                <span>SANDPACK ZERO-BUILD PREVIEW</span>
+                <span>●</span>
+                <span>SINGLE API GATEWAY</span>
+                <span>●</span>
+                <span>HARD-FAIL SECRETSCRUBBER</span>
+                <span>●</span>
+                <span>NODE / .NET 9 / GO EXPORT</span>
+                <span>●</span>
               </div>
-              <span
-                className={`rounded-full bg-gradient-to-r ${activeAct.accent} px-3 py-0.5 text-[11px] font-bold text-slate-950`}
-              >
-                {activeAct.badge}
-              </span>
-            </div>
-
-            {/* Split Live Demo */}
-            <div className="grid grid-cols-1 divide-y divide-white/10 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-              {/* Left: AI Agent MCP Stream */}
-              <div className="p-6 lg:col-span-7">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-300">
-                  <Terminal className="h-4 w-4" />
-                  AI Coding Agent (Cursor / Claude Code)
-                </div>
-
-                <div className="mt-4 space-y-3">
-                  {DEMO_ACTS.map((act, idx) => {
-                    const active = idx === actIndex;
-                    const done = idx < actIndex;
-                    return (
-                      <motion.div
-                        key={act.step}
-                        animate={{
-                          scale: active ? 1.01 : 1,
-                          borderColor: active ? 'rgba(129, 140, 248, 0.5)' : 'rgba(255, 255, 255, 0.06)',
-                        }}
-                        className={`rounded-xl border p-3.5 transition ${
-                          active ? 'bg-indigo-500/10' : 'bg-white/[0.02] opacity-70'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-mono font-semibold text-slate-400">STEP {act.step}</span>
-                          {done || active ? (
-                            <span className="flex items-center gap-1 text-emerald-400">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              {active ? 'Running' : 'Done'}
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="mt-1.5 overflow-x-auto font-mono text-xs text-slate-100">{act.cmd}</div>
-                        <div className="mt-1 text-xs text-slate-400">{act.status}</div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Right: Live Sandpack Hologram */}
-              <div className="flex flex-col justify-between bg-gradient-to-b from-indigo-950/20 to-slate-950/60 p-6 lg:col-span-5">
-                <div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-semibold text-emerald-300">
-                      <Cpu className="h-4 w-4" />
-                      Live Sandpack Preview
-                    </span>
-                    <span className="font-mono text-[11px] text-slate-400">0ms server build</span>
-                  </div>
-
-                  <AnimatePresence mode="wait">
-                    <motion.div
-                      key={actIndex}
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -12 }}
-                      transition={{ duration: 0.35 }}
-                      className="mt-5 space-y-3 rounded-xl border border-white/10 bg-slate-900/90 p-4"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-white">Demo Commerce App</span>
-                        <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                          LIVE
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="rounded-lg border border-white/5 bg-slate-950 p-2.5">
-                          <div className="text-[10px] text-slate-400">Sandbox Records</div>
-                          <div className="mt-0.5 font-mono text-lg font-bold text-indigo-300">
-                            {actIndex === 0 ? '0' : actIndex === 1 ? '24' : '42'}
-                          </div>
-                        </div>
-                        <div className="rounded-lg border border-white/5 bg-slate-950 p-2.5">
-                          <div className="text-[10px] text-slate-400">Active Modules</div>
-                          <div className="mt-0.5 font-mono text-lg font-bold text-emerald-300">6</div>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {['Auth OIDC', 'PayOS', 'R2 Files', 'Meilisearch', 'AI RAG', 'OSRM'].map((m) => (
-                          <span
-                            key={m}
-                            className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-slate-300"
-                          >
-                            {m}
-                          </span>
-                        ))}
-                      </div>
-                    </motion.div>
-                  </AnimatePresence>
-                </div>
-
-                <div className="mt-5 flex items-center justify-between rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
-                  <span className="flex items-center gap-2">
-                    <Code2 className="h-4 w-4 text-emerald-400" />
-                    Node • .NET 9 • Go Export
-                  </span>
-                  <span className="font-mono text-[11px] font-semibold">100% Yours</span>
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
-        </motion.div>
+        </div>
+      </section>
 
-        {/* Bento Feature Grid */}
-        <section className="mt-28">
-          <div className="text-center">
-            <h2 className="text-2xl font-bold tracking-tight text-white sm:text-4xl">
-              {isVi ? 'Mọi mảnh ghép để đi từ Ý tưởng tới Production' : 'Everything to Go From Prompt to Production'}
+      {/* 3. SYSTEMS SECTION (Slide 2: "The systems behind intelligent work.") */}
+      <section id="systems" className="border-b border-neutral-200 bg-white py-24">
+        <div className="mx-auto max-w-7xl px-6">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="max-w-xl"
+          >
+            <div className="mb-3 h-1 w-8 bg-[#E10613]" />
+            <h2 className="text-3xl font-bold tracking-[-0.03em] text-[#0a0a0b] sm:text-5xl">
+              {isVi ? 'Hệ thống phía sau quy trình thông minh.' : 'The systems behind intelligent work.'}
             </h2>
-            <p className="mt-3 text-sm text-slate-400 sm:text-base">
+          </motion.div>
+
+          <div className="mt-16 grid grid-cols-1 gap-10 border-t border-neutral-200 pt-10 md:grid-cols-3">
+            {[
+              {
+                num: '01',
+                title: isVi ? 'Điều phối AI Agent chuẩn xác' : 'Turn AI prompts into live systems',
+                desc: isVi
+                  ? 'Cấp MCP Token theo từng dự án. Cursor, Claude Code, Windsurf đọc thẳng manifest, khai báo bảng và đẩy code realtime.'
+                  : 'Issue per-project MCP tokens. Cursor, Claude Code, and Windsurf inspect manifests, define schemas, and push live files.',
+              },
+              {
+                num: '02',
+                title: isVi ? 'Tách biệt hoàn toàn Sandbox & Production' : 'Strict Tenant & Sandbox Isolation',
+                desc: isVi
+                  ? 'Trình duyệt Sandpack chỉ nhận Publishable Token ngắn hạn. Khóa Platform và dữ liệu thanh toán tách biệt tuyệt đối.'
+                  : 'Sandpack previews receive short-lived scoped tokens only. Platform billing keys never touch browser or MCP payloads.',
+              },
+              {
+                num: '03',
+                title: isVi ? 'Xuất trọn bộ mã nguồn không khóa nền tảng' : 'Export clean code. Own everything.',
+                desc: isVi
+                  ? 'Một cú click xuất Frontend, Backend (Node / .NET 9 / Go), SQL migration và docker-compose.yml đúng các module đang bật.'
+                  : 'One-click export delivers Frontend, Backend (Node / .NET 9 / Go), SQL migrations, and dynamic docker-compose.yml.',
+              },
+            ].map((item, idx) => (
+              <motion.div
+                key={item.num}
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: idx * 0.08 }}
+                className="flex flex-col justify-between"
+              >
+                <div>
+                  <span className="font-mono text-xs font-bold text-[#E10613]">{item.num}</span>
+                  <h3 className="mt-3 text-lg font-bold tracking-tight text-[#0a0a0b]">{item.title}</h3>
+                  <p className="mt-2.5 text-sm leading-relaxed text-neutral-600">{item.desc}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLoginOpen(true)}
+                  className="mt-6 inline-flex items-center gap-1 text-xs font-semibold text-[#0a0a0b] transition hover:text-[#E10613]"
+                >
+                  {isVi ? 'Khám phá ngay' : 'Explore'}
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. ARCHITECTURE FLOW DIAGRAM (Slide 3 & Slide 7: "What moves work forward.") */}
+      <section id="architecture" className="editorial-dots border-b border-neutral-200 bg-[#fafafa] py-24">
+        <div className="mx-auto max-w-7xl px-6">
+          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+            <div>
+              <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-widest text-[#E10613]">
+                <span className="h-1.5 w-1.5 bg-[#E10613]" />
+                Single Gateway Pipeline
+              </div>
+              <h2 className="text-3xl font-bold tracking-[-0.03em] text-[#0a0a0b] sm:text-5xl">
+                {isVi ? 'Luồng kiến trúc vận hành liền mạch.' : 'What moves work forward.'}
+              </h2>
+            </div>
+            <p className="max-w-sm text-xs leading-relaxed text-neutral-600">
               {isVi
-                ? 'Kiến trúc Single Gateway + Multi-Tenant chuẩn mực, sẵn sàng cho AI Agent và đội ngũ kỹ sư.'
-                : 'Built on Single Gateway + Strict Tenant Isolation for AI agents and production engineering teams.'}
+                ? 'Mọi yêu cầu từ AI Agent, Sandpack Preview đến Export Engine đều đi qua một đường ống kiểm soát tập trung.'
+                : 'Every call from AI Agents, Sandpack Live Preview, and Export Engine flows through one governed pipeline.'}
             </p>
           </div>
 
-          <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {features.map((f, i) => {
-              const Icon = f.icon;
-              return (
-                <motion.div
-                  key={f.title}
-                  initial={{ opacity: 0, y: 24 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: '-40px' }}
-                  transition={{ duration: 0.45, delay: i * 0.06 }}
-                  className={`group rounded-2xl border border-white/10 bg-white/[0.025] p-6 backdrop-blur transition duration-300 hover:-translate-y-1 hover:bg-white/[0.04] ${f.glow}`}
-                >
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5">
-                    <Icon className={`h-5 w-5 ${f.color}`} />
-                  </div>
-                  <h3 className="mt-4 text-base font-semibold text-white">{f.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-400">{f.desc}</p>
-                </motion.div>
-              );
-            })}
-          </div>
-        </section>
+          {/* Interactive SVG Flow Diagram (White cards + Animated Crimson Red Lines + Red Pill Node) */}
+          <div className="mt-14 overflow-x-auto border border-neutral-200 bg-white p-8 shadow-sm">
+            <div className="flex min-w-[740px] items-center justify-between gap-3">
+              {[
+                { label: 'AI Agent', sub: 'Cursor / Claude' },
+                { label: 'Remote MCP v2', sub: 'POST /mcp/:id' },
+                { label: 'Sandpack + CRUD', sub: 'Live Preview' },
+                { label: 'SecretScrubber', sub: 'Hard-Fail Scan', highlight: true },
+                { label: 'Production .zip', sub: 'Node / .NET / Go' },
+              ].map((node, i, arr) => (
+                <div key={node.label} className="flex flex-1 items-center">
+                  <motion.div
+                    whileHover={{ y: -3 }}
+                    className={`w-full border px-4 py-3.5 text-center transition ${
+                      node.highlight
+                        ? 'border-[#E10613] bg-[#E10613] text-white shadow-lg shadow-[#E10613]/25'
+                        : 'border-neutral-300 bg-white text-[#0a0a0b] hover:border-[#0a0a0b]'
+                    }`}
+                  >
+                    <div className="text-xs font-bold tracking-tight">{node.label}</div>
+                    <div className={`mt-0.5 font-mono text-[10px] ${node.highlight ? 'text-white/85' : 'text-neutral-500'}`}>
+                      {node.sub}
+                    </div>
+                  </motion.div>
 
-        {/* Bottom CTA */}
-        <motion.section
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          className="relative mt-28 overflow-hidden rounded-3xl border border-indigo-500/30 bg-gradient-to-br from-indigo-950/60 via-[#0d1021] to-fuchsia-950/40 p-10 text-center shadow-2xl"
-        >
-          <h2 className="text-2xl font-bold text-white sm:text-4xl">
-            {isVi ? 'Sẵn sàng mở không gian Studio của bạn?' : 'Ready to Launch Your Studio Workspace?'}
+                  {i < arr.length - 1 && (
+                    <svg className="mx-1 h-4 w-10 shrink-0" viewBox="0 0 40 16" fill="none">
+                      <line x1="0" y1="8" x2="36" y2="8" stroke="#E10613" strokeWidth="1.5" className="animate-beam" />
+                      <circle cx="36" cy="8" r="2.5" fill="#E10613" />
+                    </svg>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-10 grid grid-cols-2 gap-6 md:grid-cols-4">
+            {[
+              { k: '10 MCP Tools', v: isVi ? 'Đọc manifest, khai báo bảng, đẩy code & tự sửa lỗi' : 'Read manifests, define schemas, push code & self-heal' },
+              { k: '8 Filter Ops', v: isVi ? 'eq, neq, gt, gte, lt, lte, in, between + exact count' : 'eq, neq, gt, gte, lt, lte, in, between + exact count' },
+              { k: '3 Backends', v: isVi ? 'TypeScript (Hono), C# (.NET 9), Go (Fiber)' : 'TypeScript (Hono), C# (.NET 9), Go (Fiber)' },
+              { k: '0 Secret Leaks', v: isVi ? 'Chặn cứng export nếu phát hiện key hoặc URI thật' : 'Hard-aborts archive if any real key or URI matches' },
+            ].map((stat) => (
+              <div key={stat.k} className="border-l-2 border-[#E10613] pl-4">
+                <div className="text-sm font-bold text-[#0a0a0b]">{stat.k}</div>
+                <p className="mt-1 text-xs leading-relaxed text-neutral-600">{stat.v}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. PITCH-BLACK KINETIC SECTION (Slide 5: "Everything you need to build with intelligence.") */}
+      <section id="intelligence" className="bg-[#08080a] py-28 text-white">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-14 px-6 lg:grid-cols-12 lg:items-center">
+          <div className="lg:col-span-6">
+            <div className="mb-4 font-mono text-[11px] uppercase tracking-[0.2em] text-[#E10613]">
+              Core Platform Architecture
+            </div>
+            <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+              {isVi ? 'Mọi thứ bạn cần để xây dựng bằng trí tuệ.' : 'Everything you need to build with intelligence.'}
+            </h2>
+
+            <div className="mt-10 space-y-2">
+              {DARK_MODES.map((m, idx) => {
+                const active = idx === darkIdx;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setDarkIdx(idx)}
+                    className="group block w-full text-left"
+                  >
+                    <div
+                      className={`text-5xl font-bold tracking-[-0.04em] transition duration-300 sm:text-7xl ${
+                        active ? 'text-white' : 'text-neutral-700 hover:text-neutral-400'
+                      }`}
+                    >
+                      {m.key}
+                    </div>
+                    <div className="mt-2 h-[2px] w-full bg-neutral-800">
+                      {active && (
+                        <motion.div
+                          layoutId="darkActiveBar"
+                          className="h-full bg-gradient-to-r from-[#E10613] to-rose-400"
+                          transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                        />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeDark.key}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -16 }}
+                transition={{ duration: 0.3 }}
+                className="border border-neutral-800 bg-[#101014] p-7"
+              >
+                <div className="flex items-center justify-between border-b border-neutral-800 pb-4">
+                  <span className="flex items-center gap-2 font-mono text-xs text-[#E10613]">
+                    <Terminal className="h-4 w-4" />
+                    {activeDark.key.toUpperCase()} ENGINE
+                  </span>
+                  <span className="flex items-center gap-1 font-mono text-[11px] text-emerald-400">
+                    <Check className="h-3.5 w-3.5" /> PRODUCTION READY
+                  </span>
+                </div>
+
+                <h3 className="mt-5 text-xl font-bold text-white">
+                  {isVi ? activeDark.titleVi : activeDark.titleEn}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-neutral-400">
+                  {isVi ? activeDark.descVi : activeDark.descEn}
+                </p>
+
+                <pre className="mt-6 overflow-x-auto border border-neutral-800 bg-black p-4 font-mono text-xs leading-relaxed text-neutral-300">
+                  {activeDark.snippet}
+                </pre>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. ECOSYSTEM STRIP (Slide 6: "Built for ambitious teams." + Center Crimson Square) */}
+      <section id="ecosystem" className="border-b border-neutral-200 bg-white py-24">
+        <div className="mx-auto max-w-5xl px-6 text-center">
+          <div className="mx-auto mb-5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed border-[#E10613]" />
+          <h2 className="text-3xl font-bold tracking-[-0.03em] text-[#0a0a0b] sm:text-4xl">
+            {isVi ? 'Thiết kế cho những đội ngũ tham vọng.' : 'Built for ambitious teams.'}
           </h2>
-          <p className="mx-auto mt-3 max-w-xl text-sm text-slate-300">
+          <p className="mx-auto mt-3 max-w-xl text-sm text-neutral-600">
             {isVi
-              ? 'Đăng nhập một chạm bằng Google hoặc GitHub qua Core Auth App, nhận MCP Token và để AI Agent xây dựng ứng dụng ngay bây giờ.'
-              : 'Sign in with Google or GitHub via Core Auth App, grab your MCP token, and let your AI coding agent ship live.'}
+              ? 'Từ startup tinh gọn đến nền tảng đa dịch vụ — cắm trực tiếp toàn bộ hệ sinh thái Core Microservices qua một API Gateway duy nhất.'
+              : 'From lean startups to multi-tenant platforms — connect the full Core Microservices ecosystem through one unified API Gateway.'}
           </p>
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => startOAuth('google')}
-              className="flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-950 hover:bg-slate-100"
-            >
-              <GoogleIcon />
-              {isVi ? 'Đăng nhập với Google' : 'Sign in with Google'}
+
+          <div className="mt-14 grid grid-cols-2 items-center border-y border-neutral-200 sm:grid-cols-7">
+            {[
+              { name: 'Aegis Auth', active: false },
+              { name: 'PayOS / Stripe', active: false },
+              { name: 'R2 Storage', active: false },
+              { name: 'Studio', active: true },
+              { name: 'AI RAG', active: false },
+              { name: 'Meilisearch', active: false },
+              { name: 'OSRM Geo', active: false },
+            ].map((m) => (
+              <div
+                key={m.name}
+                className={`flex h-24 items-center justify-center px-3 text-xs font-bold tracking-tight transition ${
+                  m.active
+                    ? 'bg-[#E10613] text-sm text-white shadow-xl shadow-[#E10613]/25'
+                    : 'text-neutral-700 hover:bg-neutral-50 hover:text-[#0a0a0b]'
+                }`}
+              >
+                {m.name}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 7. SIGNATURE CRIMSON-RED ARCHITECTURAL FOOTER (Slide 1: Giant Black Wordmark on Red) */}
+      <footer className="bg-white pt-16">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 px-6 pb-14 text-xs md:grid-cols-5">
+          <div className="col-span-2 md:col-span-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-5 w-5 items-center justify-center bg-[#E10613] text-[10px] font-black text-white">
+                C
+              </span>
+              <span className="text-sm font-bold text-[#0a0a0b]">Core Studio</span>
+            </div>
+            <p className="mt-3 max-w-xs text-neutral-500">
+              {isVi
+                ? 'Không gian phát triển AI-native với Remote MCP v2, Sandpack Live Preview và Export Engine không khóa nền tảng.'
+                : 'AI-native prototyping studio with Remote MCP v2, Sandpack Live Preview, and vendor-free Export Engine.'}
+            </p>
+          </div>
+
+          <div className="space-y-2 text-neutral-600">
+            <div className="font-bold text-[#0a0a0b]">Platform</div>
+            <div>Remote MCP v2</div>
+            <div>Sandpack Preview</div>
+            <div>Sandbox CRUD</div>
+          </div>
+
+          <div className="space-y-2 text-neutral-600">
+            <div className="font-bold text-[#0a0a0b]">Core Modules</div>
+            <div>Aegis Auth OIDC</div>
+            <div>Payment Gateway</div>
+            <div>File & AI RAG</div>
+          </div>
+
+          <div className="space-y-2 text-neutral-600">
+            <div className="font-bold text-[#0a0a0b]">Access</div>
+            <button type="button" onClick={() => setLoginOpen(true)} className="block hover:text-[#E10613]">
+              Sign In
             </button>
-            <button
-              type="button"
-              onClick={() => startOAuth('github')}
-              className="flex items-center gap-2 rounded-xl border border-white/15 bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800"
-            >
-              <GitHubIcon />
-              {isVi ? 'Đăng nhập với GitHub' : 'Sign in with GitHub'}
+            <button type="button" onClick={() => startOAuth('google')} className="block hover:text-[#E10613]">
+              Google OAuth
+            </button>
+            <button type="button" onClick={() => startOAuth('github')} className="block hover:text-[#E10613]">
+              GitHub OAuth
             </button>
           </div>
-        </motion.section>
-      </main>
+        </div>
 
-      {/* Sign In Modal (Google / GitHub OAuth + Direct Token/Admin Fallback) */}
+        {/* Giant Editorial Red Block + Black Wordmark */}
+        <div className="overflow-hidden bg-[#E10613] px-6 pt-6">
+          <div className="mx-auto max-w-7xl">
+            <div className="select-none text-[22vw] font-black leading-[0.8] tracking-[-0.06em] text-[#0a0a0b] sm:text-[180px] lg:text-[220px]">
+              Core
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/15 py-4 text-[11px] font-medium text-black/80">
+              <span>© {new Date().getFullYear()} Core Platform Studio. All rights reserved.</span>
+              <span className="font-mono">MCP 2026-07-28 · SINGLE GATEWAY · ZERO LOCK-IN</span>
+            </div>
+          </div>
+        </div>
+      </footer>
+
+      {/* SWISS EDITORIAL LOGIN MODAL */}
       <AnimatePresence>
         {loginOpen && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0d101d] p-6 shadow-2xl"
+              initial={{ opacity: 0, y: 16, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.97 }}
+              className="w-full max-w-md border border-neutral-200 bg-white p-6 shadow-2xl"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-start justify-between border-b border-neutral-200 pb-4">
                 <div>
-                  <h2 className="text-lg font-bold text-white">
-                    {isVi ? 'Đăng nhập vào Studio' : 'Sign in to Studio'}
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    {isVi ? 'Xác thực qua Core Auth App (OIDC)' : 'Powered by Core Auth App (OIDC)'}
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 bg-[#E10613]" />
+                    <h2 className="text-base font-bold tracking-tight text-[#0a0a0b]">
+                      {isVi ? 'Đăng nhập vào Core Studio' : 'Sign in to Core Studio'}
+                    </h2>
+                  </div>
+                  <p className="mt-1 text-xs text-neutral-500">
+                    {isVi ? 'Xác thực qua Aegis Auth API & OAuth2' : 'Authenticated via Aegis Auth API & OAuth2'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setLoginOpen(false)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white"
+                  className="p-1 text-neutral-400 hover:text-[#0a0a0b]"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
               {(modalError || authError) && (
-                <div className="mt-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                <div className="mt-4 border-l-2 border-[#E10613] bg-rose-50 px-3 py-2 text-xs text-rose-700">
                   {modalError || authError}
                 </div>
               )}
 
-              {/* OAuth Providers */}
+              {/* Google / GitHub OAuth */}
               <div className="mt-5 grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => startOAuth('google')}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-slate-100"
+                  className="flex items-center justify-center gap-2 border border-neutral-300 bg-white px-3 py-2.5 text-xs font-semibold text-[#0a0a0b] transition hover:border-[#0a0a0b]"
                 >
                   <GoogleIcon />
                   Google
@@ -610,23 +656,23 @@ export function LandingPage({
                 <button
                   type="button"
                   onClick={() => startOAuth('github')}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+                  className="flex items-center justify-center gap-2 border border-neutral-300 bg-white px-3 py-2.5 text-xs font-semibold text-[#0a0a0b] transition hover:border-[#0a0a0b]"
                 >
                   <GitHubIcon />
                   GitHub
                 </button>
               </div>
 
-              {/* Mode Switcher: Direct API Email/Password vs Admin/Token */}
-              <div className="mt-5 flex rounded-lg border border-white/10 bg-slate-950 p-1 text-xs">
+              {/* Mode Switcher */}
+              <div className="mt-5 flex border border-neutral-200 bg-neutral-50 p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => {
                     setLoginMode('account');
                     setModalError(null);
                   }}
-                  className={`flex-1 rounded-md py-1.5 font-medium transition ${
-                    loginMode === 'account' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                  className={`flex-1 py-1.5 font-semibold transition ${
+                    loginMode === 'account' ? 'bg-[#0a0a0b] text-white' : 'text-neutral-500 hover:text-[#0a0a0b]'
                   }`}
                 >
                   {isVi ? 'Email & Mật khẩu (API)' : 'Email & Password (API)'}
@@ -637,52 +683,57 @@ export function LandingPage({
                     setLoginMode('token');
                     setModalError(null);
                   }}
-                  className={`flex-1 rounded-md py-1.5 font-medium transition ${
-                    loginMode === 'token' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                  className={`flex flex-1 items-center justify-center gap-1 py-1.5 font-semibold transition ${
+                    loginMode === 'token' ? 'bg-[#0a0a0b] text-white' : 'text-neutral-500 hover:text-[#0a0a0b]'
                   }`}
                 >
-                  {isVi ? 'Admin Secret / JWT' : 'Admin Secret / JWT'}
+                  <KeyRound className="h-3 w-3" />
+                  Admin / JWT
                 </button>
               </div>
 
               {loginMode === 'account' ? (
                 <form onSubmit={handlePasswordLogin} className="mt-4 space-y-3">
                   <label className="block">
-                    <span className="text-xs font-medium text-slate-300">Project ID (UUID)</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                      Project ID (UUID)
+                    </span>
                     <input
                       type="text"
                       required
                       value={projectId}
                       onChange={(e) => setProjectId(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
+                      className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 font-mono text-xs text-[#0a0a0b] focus:border-[#E10613] focus:outline-none"
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-slate-300">Email</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Email</span>
                     <input
                       type="email"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                      className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 text-xs text-[#0a0a0b] focus:border-[#E10613] focus:outline-none"
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-slate-300">{isVi ? 'Mật khẩu' : 'Password'}</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                      {isVi ? 'Mật khẩu' : 'Password'}
+                    </span>
                     <input
                       type="password"
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                      className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 text-xs text-[#0a0a0b] focus:border-[#E10613] focus:outline-none"
                     />
                   </label>
                   <button
                     type="submit"
                     disabled={loginBusy}
-                    className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 hover:brightness-110 disabled:opacity-50"
+                    className="w-full bg-[#E10613] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#c10510] disabled:opacity-50"
                   >
                     {loginBusy ? (isVi ? 'Đang đăng nhập...' : 'Signing in...') : isVi ? 'Đăng nhập' : 'Sign In'}
                   </button>
@@ -696,31 +747,35 @@ export function LandingPage({
                   className="mt-4 space-y-3"
                 >
                   <label className="block">
-                    <span className="text-xs font-medium text-slate-300">Project ID (UUID)</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                      Project ID (UUID)
+                    </span>
                     <input
                       type="text"
                       required
                       value={projectId}
                       onChange={(e) => setProjectId(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
+                      className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 font-mono text-xs text-[#0a0a0b] focus:border-[#E10613] focus:outline-none"
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-medium text-slate-300">Access Token / STUDIO_ADMIN_SECRET</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                      Access Token / STUDIO_ADMIN_SECRET
+                    </span>
                     <input
                       type="password"
                       required
                       value={token}
                       onChange={(e) => setToken(e.target.value)}
                       placeholder="STUDIO_ADMIN_SECRET or OIDC JWT"
-                      className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
+                      className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 font-mono text-xs text-[#0a0a0b] focus:border-[#E10613] focus:outline-none"
                     />
                   </label>
                   <button
                     type="submit"
-                    className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/25 hover:brightness-110"
+                    className="w-full bg-[#0a0a0b] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#E10613]"
                   >
-                    {isVi ? 'Mở không gian làm việc' : 'Open Studio Workspace'}
+                    {isVi ? 'Mở Studio Workspace' : 'Open Studio Workspace'}
                   </button>
                 </form>
               )}
