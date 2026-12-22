@@ -43,7 +43,17 @@ export function createStudioApp(deps: {
 
   const app = new Hono();
 
-  // CORS for Studio UI & Sandpack preview origins
+  // Sandpack preview iframes run on *.csb.app / codesandbox.io origins and authenticate via scoped `sbx_...` token
+  app.use(
+    '/api/v1/sandbox/*',
+    cors({
+      origin: '*',
+      allowHeaders: ['Authorization', 'Content-Type', 'X-Sandbox-Token'],
+      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    }),
+  );
+
+  // Strict CORS for Studio UI management routes
   app.use(
     '/api/*',
     cors({
