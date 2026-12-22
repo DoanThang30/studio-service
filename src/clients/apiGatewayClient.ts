@@ -254,6 +254,36 @@ export class HttpApiGatewayClient implements ApiGatewayClient {
         };
       }
 
+      // Verify OIDC access_token / id_token directly against Auth App /userinfo (cached 2 min)
+      if (this.env.AUTH_SERVICE_PUBLIC_URL) {
+        const tokenHash = crypto.createHash('sha256').update(bearerToken).digest('hex').slice(0, 24);
+        const cacheKey = `auth:userinfo:${tokenHash}`;
+        const cached = await this.cache.get(cacheKey);
+        if (cached) {
+          const u = JSON.parse(cached) as { userId: string; email?: string };
+          return { userId: u.userId, email: u.email ?? '', projectIds: projectId ? [projectId] : [] };
+        }
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), Math.min(this.timeoutMs, 3000));
+          const uRes = await fetch(`${this.env.AUTH_SERVICE_PUBLIC_URL}/userinfo`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${bearerToken}`, Accept: 'application/json' },
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          if (uRes.ok) {
+            const profile = (await uRes.json()) as { sub?: string; email?: string };
+            if (profile.sub) {
+              await this.cache.set(cacheKey, JSON.stringify({ userId: profile.sub, email: profile.email ?? '' }), 120);
+              return { userId: profile.sub, email: profile.email ?? '', projectIds: projectId ? [projectId] : [] };
+            }
+          }
+        } catch {
+          // Fall through to Control Plane verification
+        }
+      }
+
       try {
         const res = await this.fetchWithRetry(
           `/api/control-plane/internal/verify-session`,

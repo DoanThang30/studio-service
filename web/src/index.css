@@ -2,4 +2,55 @@
 
 html, body, #root {
   height: 100%;
+  background-color: #05060b;
+}
+
+@keyframes auroraShift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(4%, -3%, 0) scale(1.12);
+    opacity: 0.85;
+  }
+}
+
+@keyframes textShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes gridScroll {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 0 48px;
+  }
+}
+
+.animate-aurora {
+  animation: auroraShift 12s ease-in-out infinite;
+}
+
+.animate-aurora-delayed {
+  animation: auroraShift 16s ease-in-out infinite reverse;
+}
+
+.animate-shimmer-text {
+  background-size: 200% auto;
+  animation: textShimmer 5s linear infinite;
+}
+
+.perspective-grid {
+  background-image:
+    linear-gradient(to right, rgba(99, 102, 241, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(99, 102, 241, 0.14) 1px, transparent 1px);
+  background-size: 48px 48px;
+  animation: gridScroll 3.5s linear infinite;
 }

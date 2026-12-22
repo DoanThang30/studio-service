@@ -1,4 +1,4 @@
-import { Download, Lock, Sparkles } from 'lucide-react';
+import { Download, Lock, LogOut, Sparkles } from 'lucide-react';
 import type { ModuleManifestSummary } from '../api/studioApi';
 import type { Locale } from '../i18n';
 import { getDict } from '../i18n';
@@ -12,6 +12,7 @@ interface Props {
   targetBackend: string;
   exportUnlocked: boolean;
   onOpenExport: () => void;
+  onSignOut: () => void;
 }
 
 export function StudioHeader({
@@ -23,6 +24,7 @@ export function StudioHeader({
   targetBackend,
   exportUnlocked,
   onOpenExport,
+  onSignOut,
 }: Props) {
   const t = getDict(locale);
 
@@ -81,6 +83,15 @@ export function StudioHeader({
         >
           {exportUnlocked ? <Download className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
           {exportUnlocked ? t.exportProject : t.unlockAndExport}
+        </button>
+
+        <button
+          type="button"
+          title="Sign Out"
+          onClick={onSignOut}
+          className="rounded-md border border-slate-700 bg-slate-800 p-1.5 text-slate-300 transition hover:bg-slate-700 hover:text-white"
+        >
+          <LogOut className="h-3.5 w-3.5" />
         </button>
       </div>
     </header>

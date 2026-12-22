@@ -1,0 +1,150 @@
+import crypto from 'node:crypto';
+import { Hono } from 'hono';
+import type { CacheClient } from '../../cache/redis.js';
+import type { Env } from '../../config/env.js';
+
+export interface OAuthRouterDeps {
+  env: Env;
+  cache: CacheClient;
+}
+
+function base64Url(buf: Buffer): string {
+  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+/**
+ * Integrates Studio Web UI with the Core Platform Auth App (OIDC / OAuth2 + PKCE)
+ * for Google & GitHub Sign-In without duplicating user management.
+ *
+ * Routes:
+ *   GET /api/v1/auth/providers
+ *   GET /api/v1/auth/login/:provider   (provider: google | github)
+ *   GET /api/v1/auth/callback
+ */
+export function createOAuthRouter(deps: OAuthRouterDeps): Hono {
+  const { env, cache } = deps;
+  const app = new Hono();
+
+  const redirectUri = `${env.PUBLIC_STUDIO_URL}/api/v1/auth/callback`;
+
+  app.get('/auth/providers', (c) => {
+    return c.json({
+      auth_base_url: env.AUTH_SERVICE_PUBLIC_URL,
+      redirect_uri: redirectUri,
+      client_id: env.AUTH_CLIENT_ID,
+      providers: [
+        { id: 'google', connector_id: env.AUTH_GOOGLE_CONNECTOR_ID, login_url: '/api/v1/auth/login/google' },
+        { id: 'github', connector_id: env.AUTH_GITHUB_CONNECTOR_ID, login_url: '/api/v1/auth/login/github' },
+      ],
+    });
+  });
+
+  app.get('/auth/login/:provider', async (c) => {
+    const provider = c.req.param('provider').toLowerCase();
+    const connectorId =
+      provider === 'google'
+        ? env.AUTH_GOOGLE_CONNECTOR_ID
+        : provider === 'github'
+          ? env.AUTH_GITHUB_CONNECTOR_ID
+          : '';
+
+    if (!connectorId) {
+      return c.json({ error: `Unsupported OAuth provider '${provider}'. Expected 'google' or 'github'.` }, 400);
+    }
+
+    const projectId = (c.req.query('projectId') ?? '00000000-0000-0000-0000-000000000001').trim();
+    const state = base64Url(crypto.randomBytes(24));
+    const codeVerifier = base64Url(crypto.randomBytes(32));
+    const codeChallenge = base64Url(crypto.createHash('sha256').update(codeVerifier).digest());
+
+    await cache.set(
+      `oauth:state:${state}`,
+      JSON.stringify({ codeVerifier, projectId, provider }),
+      600,
+    );
+
+    const authorizeUrl = new URL(`${env.AUTH_SERVICE_PUBLIC_URL}/auth`);
+    authorizeUrl.searchParams.set('client_id', env.AUTH_CLIENT_ID);
+    authorizeUrl.searchParams.set('redirect_uri', redirectUri);
+    authorizeUrl.searchParams.set('response_type', 'code');
+    authorizeUrl.searchParams.set('scope', 'openid profile email');
+    authorizeUrl.searchParams.set('state', state);
+    authorizeUrl.searchParams.set('connector_id', connectorId);
+    authorizeUrl.searchParams.set('code_challenge', codeChallenge);
+    authorizeUrl.searchParams.set('code_challenge_method', 'S256');
+
+    return c.redirect(authorizeUrl.toString(), 302);
+  });
+
+  app.get('/auth/callback', async (c) => {
+    const error = c.req.query('error');
+    const errorDesc = c.req.query('error_description');
+    if (error) {
+      const hash = new URLSearchParams({ auth_error: errorDesc || error }).toString();
+      return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
+    }
+
+    const code = c.req.query('code') ?? '';
+    const state = c.req.query('state') ?? '';
+    if (!code || !state) {
+      const hash = new URLSearchParams({ auth_error: 'Missing OAuth code or state' }).toString();
+      return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
+    }
+
+    const rawState = await cache.get(`oauth:state:${state}`);
+    await cache.del(`oauth:state:${state}`);
+    if (!rawState) {
+      const hash = new URLSearchParams({ auth_error: 'OAuth state expired or invalid. Please try signing in again.' }).toString();
+      return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
+    }
+
+    const saved = JSON.parse(rawState) as { codeVerifier: string; projectId: string; provider: string };
+
+    const form = new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: redirectUri,
+      client_id: env.AUTH_CLIENT_ID,
+      code_verifier: saved.codeVerifier,
+    });
+    if (env.AUTH_CLIENT_SECRET) {
+      form.set('client_secret', env.AUTH_CLIENT_SECRET);
+    }
+
+    try {
+      const tokenRes = await fetch(`${env.AUTH_SERVICE_PUBLIC_URL}/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: form.toString(),
+      });
+
+      if (!tokenRes.ok) {
+        const msg = await tokenRes.text().catch(() => `HTTP ${tokenRes.status}`);
+        const hash = new URLSearchParams({ auth_error: `Auth token exchange failed: ${msg.slice(0, 160)}` }).toString();
+        return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
+      }
+
+      const tokenData = (await tokenRes.json()) as { access_token?: string; id_token?: string };
+      const token = tokenData.access_token || tokenData.id_token || '';
+      if (!token) {
+        const hash = new URLSearchParams({ auth_error: 'Auth server returned no access_token' }).toString();
+        return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
+      }
+
+      // Pass token in URL hash fragment so it is never sent to server/proxy logs
+      const hash = new URLSearchParams({
+        auth_token: token,
+        project_id: saved.projectId,
+        auth_provider: saved.provider,
+      }).toString();
+      return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
+    } catch (err) {
+      const hash = new URLSearchParams({
+        auth_error: `Cannot reach Auth App: ${err instanceof Error ? err.message : 'network error'}`,
+      }).toString();
+      return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
+    }
+  });
+
+  return app;
+}

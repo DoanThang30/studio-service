@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StudioApiClient, type StudioStateResponse } from './api/studioApi';
 import { ExportPaywallModal } from './components/ExportPaywallModal';
 import { FilesSchemaPanel } from './components/FilesSchemaPanel';
+import { LandingPage } from './components/LandingPage';
 import { LivePreviewPane } from './components/LivePreviewPane';
 import { McpConnectPanel } from './components/McpConnectPanel';
 import { SandboxInspector } from './components/SandboxInspector';
@@ -11,16 +12,26 @@ import { getDict, type Locale } from './i18n';
 
 export function App() {
   const params = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const hashToken = hashParams.get('auth_token');
+  const hashProjectId = hashParams.get('project_id');
+  const hashError = hashParams.get('auth_error');
+
+  if (hashToken) {
+    sessionStorage.setItem('studio_auth_token', hashToken);
+    if (hashProjectId) sessionStorage.setItem('studio_project_id', hashProjectId);
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } else if (hashError) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+
   const initialProjectId =
-    params.get('projectId') ?? sessionStorage.getItem('studio_project_id') ?? '00000000-0000-0000-0000-000000000001';
-  const initialToken = params.get('token') ?? sessionStorage.getItem('studio_auth_token') ?? '';
+    hashProjectId ?? params.get('projectId') ?? sessionStorage.getItem('studio_project_id') ?? '00000000-0000-0000-0000-000000000001';
+  const initialToken = hashToken ?? params.get('token') ?? sessionStorage.getItem('studio_auth_token') ?? '';
   const apiBase = import.meta.env.VITE_STUDIO_API_URL ?? '';
 
   const [projectId, setProjectId] = useState(initialProjectId);
   const [authToken, setAuthToken] = useState(initialToken);
-  const [loginProjectId, setLoginProjectId] = useState(initialProjectId);
-  const [loginToken, setLoginToken] = useState(initialToken);
-
   const api = useMemo(() => new StudioApiClient(apiBase, authToken), [apiBase, authToken]);
 
   const [locale, setLocale] = useState<Locale>('en');
@@ -32,9 +43,16 @@ export function App() {
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [sandboxRefresh, setSandboxRefresh] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(hashError);
 
   const t = getDict(locale);
+
+  const handleSignOut = () => {
+    sessionStorage.removeItem('studio_auth_token');
+    setAuthToken('');
+    setStudio(null);
+    setError(null);
+  };
 
   const loadStudio = useCallback(async () => {
     if (!authToken) {
@@ -73,64 +91,20 @@ export function App() {
 
   if (!authToken || (error && !studio)) {
     return (
-      <div className="flex h-full items-center justify-center bg-slate-950 p-6">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const cleanProj = loginProjectId.trim() || '00000000-0000-0000-0000-000000000001';
-            const cleanTok = loginToken.trim();
-            sessionStorage.setItem('studio_project_id', cleanProj);
-            sessionStorage.setItem('studio_auth_token', cleanTok);
-            setError(null);
-            setProjectId(cleanProj);
-            setAuthToken(cleanTok);
-          }}
-          className="w-full max-w-md space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
-        >
-          <div>
-            <h1 className="text-lg font-semibold text-white">Core Platform Studio</h1>
-            <p className="mt-1 text-xs text-slate-400">
-              Sign in with your Control Plane session JWT or <code className="text-indigo-300">STUDIO_ADMIN_SECRET</code>.
-            </p>
-          </div>
-
-          {error && (
-            <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-              {error}
-            </div>
-          )}
-
-          <label className="block">
-            <span className="text-xs font-medium text-slate-300">Project ID (UUID)</span>
-            <input
-              type="text"
-              required
-              value={loginProjectId}
-              onChange={(e) => setLoginProjectId(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
-            />
-          </label>
-
-          <label className="block">
-            <span className="text-xs font-medium text-slate-300">Access Token / STUDIO_ADMIN_SECRET</span>
-            <input
-              type="password"
-              required
-              value={loginToken}
-              onChange={(e) => setLoginToken(e.target.value)}
-              placeholder="Paste STUDIO_ADMIN_SECRET or user JWT"
-              className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
-            />
-          </label>
-
-          <button
-            type="submit"
-            className="w-full rounded-md bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
-          >
-            Open Studio Workspace
-          </button>
-        </form>
-      </div>
+      <LandingPage
+        locale={locale}
+        onLocaleChange={setLocale}
+        apiBase={apiBase}
+        defaultProjectId={projectId}
+        authError={error}
+        onTokenLogin={(pid, tok) => {
+          sessionStorage.setItem('studio_project_id', pid);
+          sessionStorage.setItem('studio_auth_token', tok);
+          setError(null);
+          setProjectId(pid);
+          setAuthToken(tok);
+        }}
+      />
     );
   }
 
@@ -164,6 +138,7 @@ export function App() {
         targetBackend={targetBackend}
         exportUnlocked={studio.entitlement.export_unlocked}
         onOpenExport={() => setExportOpen(true)}
+        onSignOut={handleSignOut}
       />
 
       <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-12">

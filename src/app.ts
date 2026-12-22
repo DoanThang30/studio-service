@@ -8,6 +8,7 @@ import type { ApiGatewayClient } from './clients/apiGatewayClient.js';
 import type { Env } from './config/env.js';
 import type { StudioStore } from './db/store.js';
 import { ExportOrchestrator } from './modules/export/exportOrchestrator.js';
+import { createOAuthRouter } from './modules/auth/oauthRoutes.js';
 import { createPaywallRouter } from './modules/export/paywallRoutes.js';
 import { createMcpRouter } from './modules/mcp/mcpServer.js';
 import { createSandboxRouter } from './modules/sandbox/sandboxRoutes.js';
@@ -90,6 +91,9 @@ export function createStudioApp(deps: {
       sseHub,
     }),
   );
+
+  // Mount Auth App OIDC OAuth2 routes (Google & GitHub Sign-In)
+  app.route('/api/v1', createOAuthRouter({ env: deps.env, cache: deps.cache }));
 
   // Mount Generic Sandbox CRUD + Internal Cleanup (`/api/v1/sandbox/...` & `/api/v1/internal/cleanup-expired`)
   app.route('/api/v1', createSandboxRouter({ env: deps.env, store: deps.store, cache: deps.cache }));

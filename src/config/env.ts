@@ -37,6 +37,13 @@ const envSchema = z.object({
   PLATFORM_PAYMENT_WEBHOOK_SECRET: z.string().default('dev-platform-payment-webhook-secret'),
   PLATFORM_DEFAULT_FILE_BUCKET: z.string().default('studio-exports'),
 
+  // Auth App (OIDC / OAuth2 for Google & GitHub Sign-In)
+  AUTH_SERVICE_PUBLIC_URL: z.string().optional().default(''),
+  AUTH_CLIENT_ID: z.string().default('studio-web'),
+  AUTH_CLIENT_SECRET: z.string().optional().default(''),
+  AUTH_GOOGLE_CONNECTOR_ID: z.string().default('google'),
+  AUTH_GITHUB_CONNECTOR_ID: z.string().default('github'),
+
   // Monetization & Quotas
   PAYWALL_ENABLED: boolStr.default(true),
   EXPORT_PRICE_AMOUNT: z.coerce.number().int().positive().default(190000),
@@ -66,6 +73,7 @@ export function loadEnv(raw: Record<string, string | undefined> = process.env): 
     ...parsed,
     PUBLIC_STUDIO_URL: parsed.PUBLIC_STUDIO_URL.replace(/\/+$/, ''),
     API_GATEWAY_BASE_URL: parsed.API_GATEWAY_BASE_URL.replace(/\/+$/, ''),
+    AUTH_SERVICE_PUBLIC_URL: (parsed.AUTH_SERVICE_PUBLIC_URL || `${parsed.API_GATEWAY_BASE_URL.replace(/\/+$/, '')}/api/auth`).replace(/\/+$/, ''),
     studioUiOriginList: split(parsed.STUDIO_UI_ORIGINS),
     mcpAllowedOriginList: split(parsed.MCP_ALLOWED_ORIGINS),
   };
