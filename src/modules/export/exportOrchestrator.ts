@@ -1,0 +1,241 @@
+import archiver from 'archiver';
+import { PassThrough } from 'node:stream';
+import type { ApiGatewayClient } from '../../clients/apiGatewayClient.js';
+import type { Env } from '../../config/env.js';
+import enDict from '../../config/i18n/en.json' with { type: 'json' };
+import viDict from '../../config/i18n/vi.json' with { type: 'json' };
+import type { StudioStore } from '../../db/store.js';
+import type { ExportJob, SandboxRecord } from '../../db/types.js';
+import type { SseHub } from '../../realtime/sseHub.js';
+import { generateComposeBundle } from './composeGenerator.js';
+import { CSharpDotnetGenerator } from './generators/csharpDotnet.js';
+import { GoFiberGenerator } from './generators/goFiber.js';
+import type { BackendGenerator, GeneratedFile } from './generators/types.js';
+import { TypeScriptNodeGenerator } from './generators/typescriptNode.js';
+import { scanExportFiles } from './secretScrubber.js';
+
+export interface ExportRequest {
+  projectId: string;
+  userId: string;
+  targetBackendLang: string;
+  docLocale?: 'en' | 'vi';
+  includeSeedSql?: boolean;
+}
+
+export class ExportOrchestrator {
+  private readonly generators = new Map<string, BackendGenerator>();
+  private readonly localArchiveCache = new Map<string, Buffer>();
+
+  constructor(
+    private readonly store: StudioStore,
+    private readonly gatewayClient: ApiGatewayClient,
+    private readonly sseHub: SseHub,
+    private readonly env: Env,
+  ) {
+    this.registerGenerator(new TypeScriptNodeGenerator());
+    this.registerGenerator(new CSharpDotnetGenerator());
+    this.registerGenerator(new GoFiberGenerator());
+  }
+
+  registerGenerator(gen: BackendGenerator) {
+    this.generators.set(gen.languageId, gen);
+  }
+
+  supportedLanguages(): string[] {
+    return [...this.generators.keys()];
+  }
+
+  getLocalArchive(jobId: string): Buffer | undefined {
+    return this.localArchiveCache.get(jobId);
+  }
+
+  async runExport(req: ExportRequest): Promise<ExportJob> {
+    const generator = this.generators.get(req.targetBackendLang);
+    if (!generator) {
+      throw new Error(`Unsupported target_backend_lang: ${req.targetBackendLang}`);
+    }
+
+    const locale = req.docLocale === 'vi' ? 'vi' : 'en';
+    let job = await this.store.createExportJob({
+      project_id: req.projectId,
+      requested_by: req.userId,
+      target_backend_lang: req.targetBackendLang,
+      doc_locale: locale,
+      status: 'ASSEMBLING',
+      file_service_id: '',
+      file_count: 0,
+      archive_size_bytes: 0,
+      scrubber_report: {},
+      error_message: '',
+    });
+
+    const emitStatus = (status: ExportJob['status'], extra: Record<string, unknown> = {}) => {
+      this.sseHub.emit(req.projectId, 'export_job_updated', { job_id: job.id, status, ...extra });
+    };
+    emitStatus('ASSEMBLING');
+
+    try {
+      const manifest = await this.gatewayClient.controlPlane.getProjectManifest(req.projectId);
+      const ws = await this.store.getWorkspaceByProject(req.projectId);
+      const wsFiles = ws ? await this.store.listWorkspaceFiles(ws.id) : [];
+      const schemas = await this.store.listEntitySchemas(req.projectId);
+
+      const seedRecords: Record<string, SandboxRecord[]> = {};
+      if (req.includeSeedSql) {
+        for (const s of schemas) {
+          const paged = await this.store.querySandboxRecords(
+            req.projectId,
+            s.collection_name,
+            { q: '', filters: [], sorts: [], page: 1, limit: 100 },
+            s,
+          );
+          seedRecords[s.collection_name] = paged.items;
+        }
+      }
+
+      // Step A: Frontend files (rewrite sandbox URLs/tokens to clean env vars)
+      const archiveFiles: GeneratedFile[] = [];
+      for (const f of wsFiles) {
+        const cleanContent = f.content
+          .replaceAll(this.env.PUBLIC_STUDIO_URL, '${import.meta.env.VITE_API_BASE_URL}')
+          .replace(/\bsbx_[a-zA-Z0-9_-]{12,}\b/g, 'YOUR_SANDBOX_TOKEN');
+        const relPath = f.path.replace(/^\/+/, '');
+        archiveFiles.push({ path: `frontend/${relPath}`, content: cleanContent });
+      }
+      archiveFiles.push({
+        path: 'frontend/.env.example',
+        content: 'VITE_API_BASE_URL=http://localhost:8080/api/app\nVITE_API_GATEWAY_URL=http://localhost:8080\n',
+      });
+      archiveFiles.push({
+        path: 'frontend/src/lib/apiClient.ts',
+        content: `export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/app';\nexport const API_GATEWAY_URL = import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8080';\n\nexport async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {\n  const res = await fetch(\`\${API_BASE_URL}\${path}\`, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) } });\n  if (!res.ok) throw new Error(\`HTTP \${res.status}\`);\n  return res.json() as Promise<T>;\n}\n`,
+      });
+      if (!wsFiles.some((f) => f.path === '/package.json')) {
+        archiveFiles.push({
+          path: 'frontend/package.json',
+          content: JSON.stringify(
+            {
+              name: `${manifest.projectSlug}-frontend`,
+              private: true,
+              type: 'module',
+              scripts: { dev: 'vite', build: 'vite build' },
+              dependencies: { react: '^18.3.1', 'react-dom': '^18.3.1', ...(ws?.dependencies_json ?? {}) },
+              devDependencies: { vite: '^6.0.0', '@vitejs/plugin-react': '^4.3.4', typescript: '^5.7.3' },
+            },
+            null,
+            2,
+          ),
+        });
+      }
+
+      // Step B: Backend boilerplate via Strategy Pattern
+      archiveFiles.push(
+        ...generator.generate({
+          manifest,
+          schemas,
+          seedRecords,
+          includeSeedSql: Boolean(req.includeSeedSql),
+        }),
+      );
+
+      // Step C: Dynamic docker-compose.yml, gateway/Caddyfile, and scrubbed .env.example
+      const compose = generateComposeBundle(manifest);
+      archiveFiles.push({ path: 'docker-compose.yml', content: compose.dockerComposeYml });
+      archiveFiles.push({ path: 'gateway/Caddyfile', content: compose.caddyfile });
+      archiveFiles.push({ path: '.env.example', content: compose.envExample });
+
+      // Step E: Localized README.md & SETUP_CHECKLIST.md
+      const dict = locale === 'vi' ? viDict : enDict;
+      const enabledList = manifest.enabledModules
+        .filter((m) => m.enabled)
+        .map((m) => `- **${m.name}** (${m.basePath}${m.provider ? ` — ${m.provider}` : ''})`)
+        .join('\n');
+      archiveFiles.push({
+        path: 'README.md',
+        content: `# ${manifest.projectName} — ${dict.readmeTitle}\n\n${dict.readmeIntro}\n\n## ${dict.enabledModulesHeading}\n${enabledList || '- None'}\n\n## ${dict.quickStartHeading}\n1. ${dict.stepEnv}\n2. ${dict.stepMigrate}\n3. ${dict.stepDocker}\n`,
+      });
+      archiveFiles.push({
+        path: 'SETUP_CHECKLIST.md',
+        content: `# ${dict.checklistTitle}\n\n- [ ] ${dict.checklistSecrets}\n- [ ] ${dict.checklistWebhooks}\n- [ ] ${dict.checklistCors}\n`,
+      });
+
+      // Step D: Mandatory Hard-Fail SecretScrubber over EVERY file
+      await this.store.updateExportJob(job.id, { status: 'SCRUBBING' });
+      emitStatus('SCRUBBING');
+
+      const tokens = await this.store.listMcpTokens(req.projectId);
+      const activeHashes = tokens.map((t) => t.token_hash);
+      const report = scanExportFiles(archiveFiles, this.env, activeHashes);
+
+      if (!report.passed) {
+        const failedJob = await this.store.updateExportJob(job.id, {
+          status: 'FAILED',
+          scrubber_report: report as unknown as Record<string, unknown>,
+          error_message: `SecretScrubber blocked export: ${report.findings.length} secret finding(s) detected`,
+        });
+        await this.store.appendAuditLog({
+          project_id: req.projectId,
+          actor: req.userId,
+          action: 'export.scrubber_blocked',
+          details: { job_id: job.id, findings: report.findings },
+        });
+        emitStatus('FAILED', { reason: 'secret_scrubber_blocked' });
+        return failedJob!;
+      }
+
+      // Step F: Stream-zip via archiver & upload via File Service
+      await this.store.updateExportJob(job.id, { status: 'UPLOADING', scrubber_report: report as unknown as Record<string, unknown> });
+      emitStatus('UPLOADING');
+
+      const zipBuffer = await createZipBuffer(archiveFiles);
+      const fileName = `${manifest.projectSlug}-${req.targetBackendLang}-${job.id.slice(0, 8)}.zip`;
+
+      let fileServiceId = `local:${job.id}`;
+      try {
+        const uploaded = await this.gatewayClient.platformFiles.uploadExportArchive(fileName, zipBuffer);
+        fileServiceId = uploaded.fileId;
+      } catch {
+        // Standalone fallback when external File Service isn't running locally
+        this.localArchiveCache.set(job.id, zipBuffer);
+      }
+
+      const readyJob = await this.store.updateExportJob(job.id, {
+        status: 'READY',
+        file_service_id: fileServiceId,
+        file_count: archiveFiles.length,
+        archive_size_bytes: zipBuffer.byteLength,
+      });
+      await this.store.incrementExportsUsed(req.projectId);
+      await this.store.appendAuditLog({
+        project_id: req.projectId,
+        actor: req.userId,
+        action: 'export.completed',
+        details: { job_id: job.id, lang: req.targetBackendLang, files: archiveFiles.length, bytes: zipBuffer.byteLength },
+      });
+      emitStatus('READY', { file_count: archiveFiles.length, archive_size_bytes: zipBuffer.byteLength });
+      return readyJob!;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const failed = await this.store.updateExportJob(job.id, { status: 'FAILED', error_message: msg });
+      emitStatus('FAILED', { error: msg });
+      return failed ?? job;
+    }
+  }
+}
+
+async function createZipBuffer(files: GeneratedFile[]): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    const archive = archiver('zip', { zlib: { level: 9 } });
+    const stream = new PassThrough();
+    const chunks: Buffer[] = [];
+    stream.on('data', (chunk: Buffer) => chunks.push(chunk));
+    stream.on('end', () => resolve(Buffer.concat(chunks)));
+    stream.on('error', reject);
+    archive.on('error', reject);
+    archive.pipe(stream);
+    for (const f of files) {
+      archive.append(f.content, { name: f.path });
+    }
+    void archive.finalize();
+  });
+}

@@ -1,0 +1,13 @@
+{
+  "readmeTitle": "Mã nguồn Full-Stack đã xuất bản",
+  "readmeIntro": "Được xuất sạch hoàn toàn, không vendor lock-in. Bao gồm Frontend React + Vite + Tailwind, mã nguồn Backend, file docker-compose.yml tối ưu theo module đã bật và file .env.example đã loại bỏ toàn bộ secret.",
+  "enabledModulesHeading": "Các Module đã kích hoạt",
+  "quickStartHeading": "Hướng dẫn chạy nhanh",
+  "stepEnv": "Sao chép `.env.example` thành `.env` và điền bộ API Key thật của bạn.",
+  "stepMigrate": "Chạy file SQL `backend/migrations/001_domain_schema.sql` lên PostgreSQL / Supabase của bạn.",
+  "stepDocker": "Khởi chạy toàn bộ hệ thống: `docker compose up --build` (thêm `--profile local-db` nếu không dùng Supabase/Upstash).",
+  "checklistTitle": "Danh sách kiểm tra trước khi lên Production",
+  "checklistSecrets": "Thay thế toàn bộ giá trị placeholder trong `.env` (không có secret thật nào của nền tảng được xuất kèm).",
+  "checklistWebhooks": "Cấu hình URL Webhook (PayOS / Stripe / VNPay) trỏ về domain thật của bạn.",
+  "checklistCors": "Giới hạn CORS origins trong `gateway/Caddyfile` về đúng domain production."
+}

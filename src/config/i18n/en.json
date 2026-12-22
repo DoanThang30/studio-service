@@ -1,0 +1,13 @@
+{
+  "readmeTitle": "Exported Full-Stack Template",
+  "readmeIntro": "Generated cleanly without vendor lock-in. Contains your React + Vite + Tailwind frontend, backend boilerplate, dynamic Docker Compose stack, and scrubbed .env.example.",
+  "enabledModulesHeading": "Enabled Platform Modules",
+  "quickStartHeading": "Quick Start",
+  "stepEnv": "Copy `.env.example` to `.env` and fill in your own provider credentials.",
+  "stepMigrate": "Apply `backend/migrations/001_domain_schema.sql` to your PostgreSQL database.",
+  "stepDocker": "Start the full stack: `docker compose up --build` (add `--profile local-db` if not using Supabase/Upstash).",
+  "checklistTitle": "Production Setup Checklist",
+  "checklistSecrets": "Replace every placeholder value in `.env` (no real platform secrets were exported).",
+  "checklistWebhooks": "Configure provider webhook URLs (PayOS / Stripe / VNPay) pointing to your public domain.",
+  "checklistCors": "Restrict CORS origins in `gateway/Caddyfile` to your production domain."
+}

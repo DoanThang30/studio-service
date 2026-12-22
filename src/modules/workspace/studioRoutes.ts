@@ -1,0 +1,156 @@
+import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
+import type { ApiGatewayClient } from '../../clients/apiGatewayClient.js';
+import type { Env } from '../../config/env.js';
+import type { StudioStore } from '../../db/store.js';
+import type { McpScope } from '../../db/types.js';
+import { requireProjectOwner, type StudioAuthEnv } from '../../middleware/auth.js';
+import type { SseHub } from '../../realtime/sseHub.js';
+import type { TokenService } from './tokenService.js';
+import type { WorkspaceService } from './workspaceService.js';
+
+export interface StudioRouterDeps {
+  env: Env;
+  store: StudioStore;
+  gatewayClient: ApiGatewayClient;
+  tokenService: TokenService;
+  workspaceService: WorkspaceService;
+  sseHub: SseHub;
+}
+
+export function createStudioRouter(deps: StudioRouterDeps): Hono<StudioAuthEnv> {
+  const { env, store, gatewayClient, tokenService, workspaceService, sseHub } = deps;
+  const app = new Hono<StudioAuthEnv>();
+  const ownerGuard = requireProjectOwner(gatewayClient);
+
+  // GET /api/v1/projects/:projectId/studio — full workspace state + fresh short-lived Sandbox Token
+  app.get('/projects/:projectId/studio', ownerGuard, async (c) => {
+    const projectId = c.req.param('projectId')!;
+    const session = c.get('session');
+    const manifest = await gatewayClient.controlPlane.getProjectManifest(projectId);
+    const workspace = await workspaceService.ensureWorkspace(projectId, manifest.projectSlug);
+    const files = await store.listWorkspaceFiles(workspace.id);
+    const schemas = await store.listEntitySchemas(projectId);
+    const recordCounts = await store.countSandboxRecordsByCollection(projectId);
+    const tokens = await store.listMcpTokens(projectId);
+    const previewErrors = await store.listPreviewErrors(projectId, true);
+    const entitlement = await store.getOrCreateEntitlement(projectId, session.userId);
+    const sandboxToken = await gatewayClient.controlPlane.issueSandboxToken(projectId);
+
+    return c.json({
+      manifest,
+      workspace,
+      files,
+      schemas,
+      record_counts: recordCounts,
+      mcp_tokens: tokens.map((t) => ({
+        id: t.id,
+        name: t.name,
+        token_prefix: t.token_prefix,
+        scopes: t.scopes,
+        last_used_at: t.last_used_at,
+        revoked_at: t.revoked_at,
+        created_at: t.created_at,
+      })),
+      preview_errors: previewErrors,
+      entitlement,
+      sandbox: {
+        token: sandboxToken.token,
+        expires_at: sandboxToken.expiresAt,
+        api_gateway_url: env.API_GATEWAY_BASE_URL,
+        sandbox_crud_url: `${env.PUBLIC_STUDIO_URL}/api/v1/sandbox/${projectId}/collections`,
+      },
+    });
+  });
+
+  // POST /api/v1/projects/:projectId/mcp-tokens
+  app.post('/projects/:projectId/mcp-tokens', ownerGuard, async (c) => {
+    const projectId = c.req.param('projectId')!;
+    const session = c.get('session');
+    const body = (await c.req.json().catch(() => ({}))) as { name?: string; scopes?: McpScope[] };
+    const created = await tokenService.createToken(
+      projectId,
+      session.userId,
+      body.name ?? 'IDE Agent Token',
+      body.scopes ?? ['read', 'write', 'seed'],
+    );
+    return c.json(
+      {
+        id: created.record.id,
+        name: created.record.name,
+        token_prefix: created.record.token_prefix,
+        scopes: created.record.scopes,
+        plaintext_token: created.plaintextToken,
+        snippets: created.snippets,
+      },
+      201,
+    );
+  });
+
+  // DELETE /api/v1/projects/:projectId/mcp-tokens/:tokenId
+  app.delete('/projects/:projectId/mcp-tokens/:tokenId', ownerGuard, async (c) => {
+    const ok = await tokenService.revokeToken(c.req.param('projectId')!, c.req.param('tokenId')!, c.get('session').userId);
+    if (!ok) return c.json({ error: 'Token not found' }, 404);
+    return c.json({ revoked: true });
+  });
+
+  // GET /api/v1/projects/:projectId/mcp-snippets
+  app.get('/projects/:projectId/mcp-snippets', ownerGuard, (c) => {
+    return c.json(tokenService.buildIdeSnippets(c.req.param('projectId')!));
+  });
+
+  // POST /api/v1/projects/:projectId/warmup
+  app.post('/projects/:projectId/warmup', ownerGuard, async (c) => {
+    const res = await gatewayClient.warmupProjectServices(c.req.param('projectId')!);
+    return c.json(res);
+  });
+
+  // GET /api/v1/projects/:projectId/events — Authenticated SSE with 25s heartbeat
+  app.get('/projects/:projectId/events', ownerGuard, (c) => {
+    const projectId = c.req.param('projectId')!;
+    return streamSSE(c, async (stream) => {
+      await stream.writeSSE({ event: 'connected', data: JSON.stringify({ projectId, timestamp: new Date().toISOString() }) });
+
+      const unsub = sseHub.subscribe(projectId, (evt) => {
+        void stream.writeSSE({ event: evt.type, data: JSON.stringify(evt) });
+      });
+
+      const hb = setInterval(() => {
+        void stream.writeSSE({ event: 'heartbeat', data: JSON.stringify({ ts: Date.now() }) });
+      }, 25_000);
+
+      await new Promise<void>((resolve) => {
+        stream.onAbort(() => {
+          clearInterval(hb);
+          unsub();
+          resolve();
+        });
+      });
+    });
+  });
+
+  // POST /api/v1/projects/:projectId/preview-errors — Receives Sandpack compile/runtime errors
+  app.post('/projects/:projectId/preview-errors', ownerGuard, async (c) => {
+    const projectId = c.req.param('projectId')!;
+    const body = (await c.req.json()) as {
+      source?: 'BUNDLER' | 'RUNTIME' | 'NETWORK';
+      file_path?: string;
+      line?: number | null;
+      message?: string;
+      stack?: string;
+    };
+    if (!body.message) return c.json({ error: 'message is required' }, 400);
+    const rec = await store.addPreviewError({
+      project_id: projectId,
+      source: body.source ?? 'RUNTIME',
+      file_path: (body.file_path ?? '').slice(0, 256),
+      line: typeof body.line === 'number' ? body.line : null,
+      message: body.message.slice(0, 2000),
+      stack: (body.stack ?? '').slice(0, 4000),
+    });
+    sseHub.emit(projectId, 'preview_error', { id: rec.id, source: rec.source, message: rec.message });
+    return c.json(rec, 201);
+  });
+
+  return app;
+}

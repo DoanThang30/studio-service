@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { createTestHarness, signWebhook } from './testHelpers.js';
+
+const PROJECT_ID = '55555555-5555-5555-5555-555555555555';
+
+describe('Paywall Guard, Idempotent HMAC Webhook & Tenant Credential Isolation', () => {
+  it('returns 402 Payment Required when project export is locked', async () => {
+    const { app } = createTestHarness({ PAYWALL_ENABLED: true });
+
+    const res = await app.request(`/api/v1/projects/${PROJECT_ID}/export`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer valid-user-jwt',
+      },
+      body: JSON.stringify({ target_backend_lang: 'typescript-node' }),
+    });
+    expect(res.status).toBe(402);
+    const body = (await res.json()) as { code: string; price: number; checkout_endpoint: string };
+    expect(body.code).toBe('EXPORT_PAYMENT_REQUIRED');
+    expect(body.price).toBe(190000);
+    expect(body.checkout_endpoint).toContain(`/projects/${PROJECT_ID}/checkout`);
+  });
+
+  it('uses PLATFORM_API_GATEWAY_KEY for checkout and enforces idempotent HMAC webhook state machine', async () => {
+    const { app, env, tracker, store } = createTestHarness({ PAYWALL_ENABLED: true });
+
+    // 1. Studio preview endpoint MUST NOT expose PLATFORM_API_GATEWAY_KEY
+    const studioRes = await app.request(`/api/v1/projects/${PROJECT_ID}/studio`, {
+      headers: { Authorization: 'Bearer valid-user-jwt' },
+    });
+    const studioText = await studioRes.text();
+    expect(studioText).not.toContain(env.PLATFORM_API_GATEWAY_KEY);
+    expect(studioText).not.toContain(env.STUDIO_CONTROL_PLANE_KEY);
+
+    // 2. Create checkout with Idempotency-Key
+    const chkRes = await app.request(`/api/v1/projects/${PROJECT_ID}/checkout`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer valid-user-jwt',
+        'Idempotency-Key': 'idem-order-001',
+      },
+    });
+    expect(chkRes.status).toBe(201);
+    expect(tracker.checkoutApiKeyUsed).toBe(env.PLATFORM_API_GATEWAY_KEY);
+    const chkBody = (await chkRes.json()) as { gateway_payment_id: string };
+
+    // 3. Reject invalid HMAC signature
+    const rawSuccess = JSON.stringify({ payment_id: chkBody.gateway_payment_id, status: 'SUCCEEDED' });
+    const badSigRes = await app.request('/api/v1/webhooks/platform-payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Payment-Signature': 'deadbeef' },
+      body: rawSuccess,
+    });
+    expect(badSigRes.status).toBe(401);
+
+    // 4. Valid HMAC transitions PENDING -> SUCCEEDED and unlocks export
+    const goodSig = signWebhook(rawSuccess, env.PLATFORM_PAYMENT_WEBHOOK_SECRET);
+    const okRes = await app.request('/api/v1/webhooks/platform-payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Payment-Signature': goodSig },
+      body: rawSuccess,
+    });
+    expect(okRes.status).toBe(200);
+    const ent = await store.getOrCreateEntitlement(PROJECT_ID, 'user-owner-001');
+    expect(ent.export_unlocked).toBe(true);
+
+    // 5. Idempotent replay of SUCCEEDED returns 200 idempotent: true
+    const replayRes = await app.request('/api/v1/webhooks/platform-payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Payment-Signature': goodSig },
+      body: rawSuccess,
+    });
+    expect(replayRes.status).toBe(200);
+    expect(((await replayRes.json()) as { idempotent: boolean }).idempotent).toBe(true);
+
+    // 6. Out-of-order SUCCEEDED -> FAILED MUST be rejected (409)
+    const rawFailed = JSON.stringify({ payment_id: chkBody.gateway_payment_id, status: 'FAILED' });
+    const failSig = signWebhook(rawFailed, env.PLATFORM_PAYMENT_WEBHOOK_SECRET);
+    const invalidTransition = await app.request('/api/v1/webhooks/platform-payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Payment-Signature': failSig },
+      body: rawFailed,
+    });
+    expect(invalidTransition.status).toBe(409);
+  });
+});

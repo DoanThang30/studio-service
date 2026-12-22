@@ -1,0 +1,403 @@
+import crypto from 'node:crypto';
+import type { CacheClient } from '../cache/redis.js';
+import type { Env } from '../config/env.js';
+
+export interface ModuleManifestSummary {
+  name: string; // auth | payment | notification | file | chatbot | search | geo
+  enabled: boolean;
+  provider?: string;
+  basePath: string; // Gateway relative path, e.g. /api/payments
+  endpoints: string[];
+  openapiUrl?: string;
+}
+
+export interface ProjectManifest {
+  projectId: string;
+  projectSlug: string;
+  projectName: string;
+  enabledModules: ModuleManifestSummary[];
+  /** Strictly non-sensitive tenant config options (e.g. payment_provider: "payos", file_provider: "r2"). */
+  publicConfig: Record<string, unknown>;
+}
+
+export interface SandboxTokenResponse {
+  token: string; // sbx_... short-lived publishable token
+  expiresAt: string;
+  scopes: string[];
+}
+
+export interface VerifiedSession {
+  userId: string;
+  email: string;
+  projectIds: string[];
+}
+
+export interface PlatformCheckoutRequest {
+  orderId: string;
+  idempotencyKey: string;
+  amount: number;
+  currency: string;
+  description: string;
+  returnUrl: string;
+  cancelUrl: string;
+  callbackUrl: string;
+}
+
+export interface PlatformCheckoutResponse {
+  gatewayPaymentId: string;
+  checkoutUrl: string;
+  qrData?: string;
+}
+
+export interface ApiGatewayClient {
+  controlPlane: {
+    getProjectManifest(projectId: string): Promise<ProjectManifest>;
+    issueSandboxToken(projectId: string): Promise<SandboxTokenResponse>;
+    verifyUserSession(bearerToken: string, projectId: string): Promise<VerifiedSession | null>;
+  };
+  platformPayment: {
+    createCheckout(req: PlatformCheckoutRequest): Promise<PlatformCheckoutResponse>;
+    verifyWebhookSignature(signatureHeader: string, rawBody: Buffer): boolean;
+  };
+  platformFiles: {
+    uploadExportArchive(fileName: string, zipBuffer: Buffer): Promise<{ fileId: string; downloadUrl: string }>;
+    getDownloadUrl(fileId: string): Promise<string>;
+  };
+  warmupProjectServices(projectId: string): Promise<{ warmed: boolean; cached: boolean }>;
+}
+
+const SECRET_KEY_RE = /(secret|password|token|private|api_key|checksum|hash_secret|master_key)/i;
+
+/** Recursively strips any sensitive keys before returning Control Plane config to MCP or Browser. */
+export function stripSensitiveKeys(obj: Record<string, unknown>): Record<string, unknown> {
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (SECRET_KEY_RE.test(k)) continue;
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      clean[k] = stripSensitiveKeys(v as Record<string, unknown>);
+    } else {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
+/**
+ * Verifies X-Payment-Signature (`t=<unix>,v1=<hex_hmac_sha256>`) using constant-time comparison.
+ */
+export function verifyPaymentWebhookHmac(secret: string, header: string, rawBody: Buffer): boolean {
+  if (!header || !secret) return false;
+  let ts = '';
+  let sig = '';
+  for (const part of header.split(',')) {
+    const [k, v] = part.trim().split('=');
+    if (k === 't') ts = v ?? '';
+    if (k === 'v1') sig = v ?? '';
+  }
+  if (!ts || !sig) return false;
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${ts}.`)
+    .update(rawBody)
+    .digest('hex');
+  const a = Buffer.from(sig.toLowerCase());
+  const b = Buffer.from(expected.toLowerCase());
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Production ApiGatewayClient enforcing the Single Gateway Rule:
+ * ALL Control Plane, Payment, File, and Warmup requests go exclusively through API_GATEWAY_BASE_URL.
+ */
+export class HttpApiGatewayClient implements ApiGatewayClient {
+  private readonly baseUrl: string;
+  private readonly timeoutMs: number;
+  private readonly localExportBlobs = new Map<string, Buffer>();
+
+  constructor(
+    private readonly env: Env,
+    private readonly cache: CacheClient,
+  ) {
+    this.baseUrl = env.API_GATEWAY_BASE_URL;
+    this.timeoutMs = env.API_GATEWAY_TIMEOUT_MS;
+  }
+
+  private async fetchWithRetry(path: string, init: RequestInit, retryable: boolean): Promise<Response> {
+    const maxAttempts = retryable ? 3 : 1;
+    let lastErr: unknown;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      try {
+        const res = await fetch(`${this.baseUrl}${path}`, { ...init, signal: controller.signal });
+        clearTimeout(timer);
+        if (retryable && [502, 503, 504].includes(res.status) && attempt < maxAttempts) {
+          await sleep(150 * attempt + Math.floor(Math.random() * 100));
+          continue;
+        }
+        return res;
+      } catch (err) {
+        clearTimeout(timer);
+        lastErr = err;
+        if (!retryable || attempt >= maxAttempts) throw err;
+        await sleep(150 * attempt);
+      }
+    }
+    throw lastErr;
+  }
+
+  controlPlane = {
+    getProjectManifest: async (projectId: string): Promise<ProjectManifest> => {
+      const cacheKey = `manifest:${projectId}`;
+      const cached = await this.cache.get(cacheKey);
+      if (cached) return JSON.parse(cached) as ProjectManifest;
+
+      const res = await this.fetchWithRetry(
+        `/api/control-plane/internal/config/${encodeURIComponent(projectId)}`,
+        {
+          method: 'GET',
+          headers: { 'X-Internal-Secret': this.env.STUDIO_CONTROL_PLANE_KEY },
+        },
+        true,
+      );
+      if (!res.ok) {
+        throw new Error(`Control Plane manifest fetch failed: HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as {
+        project_id: string;
+        slug: string;
+        name?: string;
+        config?: Record<string, unknown>;
+        enabled_modules?: ModuleManifestSummary[];
+      };
+
+      const manifest: ProjectManifest = {
+        projectId: data.project_id ?? projectId,
+        projectSlug: data.slug ?? 'project',
+        projectName: data.name ?? data.slug ?? 'Project',
+        enabledModules: data.enabled_modules ?? inferModulesFromConfig(data.config ?? {}),
+        publicConfig: stripSensitiveKeys(data.config ?? {}),
+      };
+      await this.cache.set(cacheKey, JSON.stringify(manifest), 300);
+      return manifest;
+    },
+
+    issueSandboxToken: async (projectId: string): Promise<SandboxTokenResponse> => {
+      const res = await this.fetchWithRetry(
+        `/api/control-plane/internal/projects/${encodeURIComponent(projectId)}/sandbox-token`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Internal-Secret': this.env.STUDIO_CONTROL_PLANE_KEY,
+          },
+          body: JSON.stringify({ ttl_seconds: 5400, scopes: ['sandbox:read', 'sandbox:write'] }),
+        },
+        false,
+      );
+      if (!res.ok) {
+        // Fallback short-lived studio-scoped sandbox token signed with TOKEN_HASH_PEPPER
+        const exp = new Date(Date.now() + 5400 * 1000).toISOString();
+        const sig = crypto
+          .createHmac('sha256', this.env.TOKEN_HASH_PEPPER)
+          .update(`${projectId}:${exp}`)
+          .digest('hex')
+          .slice(0, 32);
+        return { token: `sbx_${projectId.slice(0, 8)}_${sig}`, expiresAt: exp, scopes: ['sandbox:read', 'sandbox:write'] };
+      }
+      return (await res.json()) as SandboxTokenResponse;
+    },
+
+    verifyUserSession: async (bearerToken: string, projectId: string): Promise<VerifiedSession | null> => {
+      if (!bearerToken) return null;
+      const res = await this.fetchWithRetry(
+        `/api/control-plane/internal/verify-session`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Internal-Secret': this.env.STUDIO_CONTROL_PLANE_KEY,
+          },
+          body: JSON.stringify({ token: bearerToken, project_id: projectId }),
+        },
+        true,
+      );
+      if (!res.ok) return null;
+      return (await res.json()) as VerifiedSession;
+    },
+  };
+
+  platformPayment = {
+    createCheckout: async (req: PlatformCheckoutRequest): Promise<PlatformCheckoutResponse> => {
+      // STRICT ISOLATION: Uses PLATFORM_API_GATEWAY_KEY (Platform's own tenant), NEVER user sandbox keys!
+      const res = await this.fetchWithRetry(
+        `/api/payments/api/v1/payments`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-Key': this.env.PLATFORM_API_GATEWAY_KEY,
+            'Idempotency-Key': req.idempotencyKey,
+          },
+          body: JSON.stringify({
+            provider: this.env.PLATFORM_PAYMENT_PROVIDER,
+            merchant_order_id: req.orderId,
+            amount: req.amount,
+            currency: req.currency,
+            description: req.description,
+            return_url: req.returnUrl,
+            cancel_url: req.cancelUrl,
+            callback_url: req.callbackUrl,
+          }),
+        },
+        false,
+      );
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`Platform payment checkout failed: HTTP ${res.status} ${body}`);
+      }
+      const data = (await res.json()) as { id: string; checkout_url: string; qr_data?: string };
+      return {
+        gatewayPaymentId: data.id,
+        checkoutUrl: data.checkout_url,
+        qrData: data.qr_data,
+      };
+    },
+
+    verifyWebhookSignature: (signatureHeader: string, rawBody: Buffer): boolean => {
+      return verifyPaymentWebhookHmac(this.env.PLATFORM_PAYMENT_WEBHOOK_SECRET, signatureHeader, rawBody);
+    },
+  };
+
+  platformFiles = {
+    uploadExportArchive: async (fileName: string, zipBuffer: Buffer): Promise<{ fileId: string; downloadUrl: string }> => {
+      // Presign -> PUT -> Confirm via File Service behind API_GATEWAY_BASE_URL using PLATFORM_API_GATEWAY_KEY
+      const presignRes = await this.fetchWithRetry(
+        `/api/files/api/v1/files/presign-upload`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-Key': this.env.PLATFORM_API_GATEWAY_KEY,
+          },
+          body: JSON.stringify({
+            tenant: this.env.PLATFORM_DEFAULT_FILE_BUCKET,
+            filename: fileName,
+            mime_type: 'application/zip',
+            size_bytes: zipBuffer.byteLength,
+            visibility: 'PRIVATE',
+          }),
+        },
+        false,
+      );
+      if (!presignRes.ok) {
+        throw new Error(`Platform File Service presign failed: HTTP ${presignRes.status}`);
+      }
+      const presign = (await presignRes.json()) as { file_id: string; upload_url: string };
+      const putRes = await fetch(presign.upload_url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/zip' },
+        body: new Uint8Array(zipBuffer),
+      });
+      if (!putRes.ok) {
+        throw new Error(`Platform File Service direct upload failed: HTTP ${putRes.status}`);
+      }
+      await this.fetchWithRetry(
+        `/api/files/api/v1/files/${encodeURIComponent(presign.file_id)}/confirm`,
+        {
+          method: 'POST',
+          headers: { 'X-API-Key': this.env.PLATFORM_API_GATEWAY_KEY },
+        },
+        false,
+      );
+      const downloadUrl = await this.platformFiles.getDownloadUrl(presign.file_id);
+      return { fileId: presign.file_id, downloadUrl };
+    },
+
+    getDownloadUrl: async (fileId: string): Promise<string> => {
+      const res = await this.fetchWithRetry(
+        `/api/files/api/v1/files/${encodeURIComponent(fileId)}/url?ttl=${this.env.EXPORT_ZIP_PRESIGN_TTL_SECONDS}`,
+        {
+          method: 'GET',
+          headers: { 'X-API-Key': this.env.PLATFORM_API_GATEWAY_KEY },
+        },
+        true,
+      );
+      if (!res.ok) {
+        throw new Error(`Platform File Service download URL failed: HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as { url: string };
+      return data.url;
+    },
+  };
+
+  async warmupProjectServices(projectId: string): Promise<{ warmed: boolean; cached: boolean }> {
+    const key = `warmup:${projectId}`;
+    const recent = await this.cache.get(key);
+    if (recent) return { warmed: true, cached: true };
+    await this.cache.set(key, '1', 300);
+    await this.fetchWithRetry('/health', { method: 'GET' }, false).catch(() => undefined);
+    return { warmed: true, cached: false };
+  }
+}
+
+export function inferModulesFromConfig(cfg: Record<string, unknown>): ModuleManifestSummary[] {
+  const mods: ModuleManifestSummary[] = [
+    { name: 'auth', enabled: cfg.auth_enabled !== false, basePath: '/api/auth', endpoints: ['POST /login', 'POST /register', 'GET /userinfo'] },
+  ];
+  if (cfg.payment_provider) {
+    mods.push({
+      name: 'payment',
+      enabled: true,
+      provider: String(cfg.payment_provider),
+      basePath: '/api/payments',
+      endpoints: ['POST /api/v1/payments', 'GET /api/v1/payments/{id}'],
+    });
+  }
+  if (cfg.file_provider) {
+    mods.push({
+      name: 'file',
+      enabled: true,
+      provider: String(cfg.file_provider),
+      basePath: '/api/files',
+      endpoints: ['POST /api/v1/files/presign-upload', 'POST /api/v1/files/{id}/confirm', 'GET /api/v1/files/{id}/url'],
+    });
+  }
+  if (cfg.notification_enabled !== false) {
+    mods.push({
+      name: 'notification',
+      enabled: true,
+      basePath: '/api/notifications',
+      endpoints: ['POST /api/v1/notifications', 'GET /api/v1/notifications/{id}'],
+    });
+  }
+  if (cfg.chatbot_enabled) {
+    mods.push({
+      name: 'chatbot',
+      enabled: true,
+      basePath: '/api/chat',
+      endpoints: ['POST /api/v1/documents', 'POST /api/v1/rag/query'],
+    });
+  }
+  if (cfg.search_enabled) {
+    mods.push({
+      name: 'search',
+      enabled: true,
+      basePath: '/api/search',
+      endpoints: ['POST /indexes/{index}/search'],
+    });
+  }
+  if (cfg.geo_enabled) {
+    mods.push({
+      name: 'geo',
+      enabled: true,
+      basePath: '/api/geo',
+      endpoints: ['POST /api/v1/geo/route', 'POST /api/v1/geo/shipping-fee'],
+    });
+  }
+  return mods;
+}
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
