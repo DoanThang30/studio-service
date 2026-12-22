@@ -122,12 +122,18 @@ export class HttpApiGatewayClient implements ApiGatewayClient {
     this.timeoutMs = env.API_GATEWAY_TIMEOUT_MS;
   }
 
-  private async fetchWithRetry(path: string, init: RequestInit, retryable: boolean): Promise<Response> {
+  private async fetchWithRetry(
+    path: string,
+    init: RequestInit,
+    retryable: boolean,
+    timeoutOverrideMs?: number,
+  ): Promise<Response> {
     const maxAttempts = retryable ? 3 : 1;
+    const timeout = timeoutOverrideMs ?? this.timeoutMs;
     let lastErr: unknown;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      const timer = setTimeout(() => controller.abort(), timeout);
       try {
         const res = await fetch(`${this.baseUrl}${path}`, { ...init, signal: controller.signal });
         clearTimeout(timer);
@@ -159,7 +165,8 @@ export class HttpApiGatewayClient implements ApiGatewayClient {
             method: 'GET',
             headers: { 'X-Internal-Secret': this.env.STUDIO_CONTROL_PLANE_KEY },
           },
-          true,
+          false,
+          Math.min(this.timeoutMs, 2500),
         );
         if (res.ok) {
           const data = (await res.json()) as {
@@ -198,6 +205,7 @@ export class HttpApiGatewayClient implements ApiGatewayClient {
           file_provider: 'r2',
         },
       };
+      await this.cache.set(cacheKey, JSON.stringify(fallback), 60);
       return fallback;
     },
 
@@ -214,6 +222,7 @@ export class HttpApiGatewayClient implements ApiGatewayClient {
             body: JSON.stringify({ ttl_seconds: 5400, scopes: ['sandbox:read', 'sandbox:write'] }),
           },
           false,
+          Math.min(this.timeoutMs, 2500),
         );
         if (res.ok) {
           return (await res.json()) as SandboxTokenResponse;

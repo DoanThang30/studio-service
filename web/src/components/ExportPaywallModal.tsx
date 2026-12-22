@@ -80,7 +80,7 @@ export function ExportPaywallModal({
             <div className="flex flex-wrap gap-1.5">
               {modules.map((m) => (
                 <span
-                  key={m.key}
+                  key={m.key ?? m.name}
                   className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs text-emerald-300"
                 >
                   <CheckCircle2 className="h-3 w-3" />

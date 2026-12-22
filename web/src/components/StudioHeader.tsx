@@ -42,7 +42,7 @@ export function StudioHeader({
           <div className="mt-1 flex flex-wrap gap-1.5">
             {modules.map((m) => (
               <span
-                key={m.key}
+                key={m.key ?? m.name}
                 className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-300"
               >
                 {m.name}

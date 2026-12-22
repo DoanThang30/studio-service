@@ -1,8 +1,11 @@
 export interface ModuleManifestSummary {
-  key: string;
+  key?: string;
   name: string;
-  description: string;
-  gatewayPrefix: string;
+  enabled?: boolean;
+  summary?: string;
+  description?: string;
+  basePath?: string;
+  gatewayPrefix?: string;
 }
 
 export interface WorkspaceFile {

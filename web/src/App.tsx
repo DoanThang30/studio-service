@@ -136,8 +136,19 @@ export function App() {
 
   if (!studio) {
     return (
-      <div className="flex h-full items-center justify-center bg-slate-950 text-sm text-slate-400">
-        Loading Core Platform Studio...
+      <div className="flex h-full flex-col items-center justify-center gap-3 bg-slate-950 text-sm text-slate-400">
+        <div>Loading Core Platform Studio...</div>
+        <button
+          type="button"
+          onClick={() => {
+            sessionStorage.removeItem('studio_auth_token');
+            setAuthToken('');
+            setStudio(null);
+          }}
+          className="rounded border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800"
+        >
+          Back to Login
+        </button>
       </div>
     );
   }
