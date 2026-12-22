@@ -110,25 +110,24 @@ export function App() {
 
   if (!studio) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 bg-slate-950 text-sm text-slate-400">
-        <div>Loading Core Platform Studio...</div>
+      <div className="flex h-full flex-col items-center justify-center gap-3 bg-white text-sm text-neutral-600">
+        <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-[#0a0a0b]">
+          <span className="h-2 w-2 animate-pulse bg-[#E10613]" />
+          Loading Core Studio...
+        </div>
         <button
           type="button"
-          onClick={() => {
-            sessionStorage.removeItem('studio_auth_token');
-            setAuthToken('');
-            setStudio(null);
-          }}
-          className="rounded border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800"
+          onClick={handleSignOut}
+          className="border border-neutral-300 px-3 py-1 text-xs font-semibold text-[#0a0a0b] hover:border-[#0a0a0b]"
         >
-          Back to Login
+          Back to Home
         </button>
       </div>
     );
   }
 
   return (
-    <div className="flex h-full flex-col bg-slate-950 text-slate-100">
+    <div className="flex h-full flex-col bg-white text-[#0a0a0b]">
       <StudioHeader
         projectName={studio.manifest.projectName}
         projectSlug={studio.manifest.projectSlug}
@@ -143,8 +142,8 @@ export function App() {
 
       <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-12">
         {/* Left Panel (3 Tabs) */}
-        <aside className="flex flex-col overflow-hidden border-r border-slate-800 bg-slate-950 lg:col-span-5">
-          <div className="flex border-b border-slate-800 bg-slate-900/50 text-xs font-medium">
+        <aside className="flex flex-col overflow-hidden border-r border-neutral-200 bg-white lg:col-span-5">
+          <div className="flex border-b border-neutral-200 bg-neutral-50 text-xs font-semibold">
             {(['mcp', 'files', 'sandbox'] as const).map((tab) => (
               <button
                 key={tab}
@@ -152,8 +151,8 @@ export function App() {
                 onClick={() => setActiveTab(tab)}
                 className={`flex-1 border-b-2 px-3 py-2.5 transition ${
                   activeTab === tab
-                    ? 'border-indigo-500 text-white'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                    ? 'border-[#E10613] bg-white text-[#0a0a0b]'
+                    : 'border-transparent text-neutral-500 hover:text-[#0a0a0b]'
                 }`}
               >
                 {t.tabs[tab]}

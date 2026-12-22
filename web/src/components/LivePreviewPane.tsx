@@ -24,11 +24,7 @@ interface Props {
   onPreviewError: (err: { source: 'BUNDLER' | 'RUNTIME'; file_path?: string; line?: number; message: string }) => void;
 }
 
-function SandpackErrorBridge({
-  onPreviewError,
-}: {
-  onPreviewError: Props['onPreviewError'];
-}) {
+function SandpackErrorBridge({ onPreviewError }: { onPreviewError: Props['onPreviewError'] }) {
   const { sandpack } = useSandpack();
 
   useEffect(() => {
@@ -59,7 +55,6 @@ export function LivePreviewPane({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [warming, setWarming] = useState(false);
 
-  // Build Sandpack file map + inject strictly scoped runtime env (NEVER secret keys)
   const sandpackFiles = useMemo(() => {
     const map: Record<string, string> = {};
     for (const f of files) {
@@ -68,9 +63,16 @@ export function LivePreviewPane({
     if (!map['/App.tsx'] && !map['/src/App.tsx']) {
       map['/App.tsx'] = `export default function App() {
   return (
-    <div style={{ fontFamily: 'system-ui', padding: 32 }}>
-      <h1>Core Platform Studio Preview</h1>
-      <p>Connect your AI Agent via MCP and call <code>upsert_workspace_files</code> to render your live app here.</p>
+    <div style={{ fontFamily: 'Inter, system-ui, sans-serif', padding: '48px 36px', color: '#0a0a0b', minHeight: '100vh', background: '#ffffff' }}>
+      <div style={{ display: 'inline-block', background: '#E10613', color: '#fff', fontSize: 11, fontWeight: 700, letterSpacing: '0.14em', padding: '4px 10px', textTransform: 'uppercase' }}>
+        Live Sandpack Canvas
+      </div>
+      <h1 style={{ fontSize: 36, fontWeight: 800, letterSpacing: '-0.03em', marginTop: 18, marginBottom: 10 }}>
+        Core Studio Preview
+      </h1>
+      <p style={{ color: '#525252', fontSize: 15, lineHeight: 1.6, maxWidth: 520 }}>
+        Connect your AI Agent (Cursor, Claude Code, or Windsurf) via MCP and call <code>upsert_workspace_files</code> to render your live interactive prototype here.
+      </p>
     </div>
   );
 }`;
@@ -101,23 +103,23 @@ export const STUDIO_ENV = {
   };
 
   return (
-    <div className="flex h-full flex-col bg-slate-950">
+    <div className="editorial-dots flex h-full flex-col bg-[#f5f5f5]">
       {/* Preview Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/70 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          <span className="inline-flex items-center gap-1.5 border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             {t.preview.synced} v{version}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <div className="flex overflow-hidden rounded border border-slate-700 bg-slate-800">
+        <div className="flex items-center gap-2">
+          <div className="flex border border-neutral-200 bg-white">
             <button
               type="button"
               title={t.preview.desktop}
               onClick={() => setViewport('desktop')}
-              className={`p-1.5 ${viewport === 'desktop' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+              className={`p-1.5 transition ${viewport === 'desktop' ? 'bg-[#0a0a0b] text-white' : 'text-neutral-500 hover:text-[#0a0a0b]'}`}
             >
               <Monitor className="h-3.5 w-3.5" />
             </button>
@@ -125,7 +127,7 @@ export const STUDIO_ENV = {
               type="button"
               title={t.preview.tablet}
               onClick={() => setViewport('tablet')}
-              className={`p-1.5 ${viewport === 'tablet' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+              className={`p-1.5 transition ${viewport === 'tablet' ? 'bg-[#0a0a0b] text-white' : 'text-neutral-500 hover:text-[#0a0a0b]'}`}
             >
               <Tablet className="h-3.5 w-3.5" />
             </button>
@@ -133,7 +135,7 @@ export const STUDIO_ENV = {
               type="button"
               title={t.preview.mobile}
               onClick={() => setViewport('mobile')}
-              className={`p-1.5 ${viewport === 'mobile' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
+              className={`p-1.5 transition ${viewport === 'mobile' ? 'bg-[#0a0a0b] text-white' : 'text-neutral-500 hover:text-[#0a0a0b]'}`}
             >
               <Smartphone className="h-3.5 w-3.5" />
             </button>
@@ -142,7 +144,7 @@ export const STUDIO_ENV = {
           <button
             type="button"
             onClick={() => setReloadNonce((n) => n + 1)}
-            className="flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-slate-200 hover:bg-slate-700"
+            className="flex items-center gap-1 border border-neutral-200 bg-white px-2.5 py-1 text-xs font-medium text-[#0a0a0b] transition hover:border-[#0a0a0b]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             {t.preview.refresh}
@@ -152,7 +154,7 @@ export const STUDIO_ENV = {
             type="button"
             disabled={warming}
             onClick={handleWarmup}
-            className="flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+            className="flex items-center gap-1 border border-neutral-200 bg-white px-2.5 py-1 text-xs font-medium text-[#E10613] transition hover:border-[#E10613] disabled:opacity-50"
           >
             <Flame className="h-3.5 w-3.5" />
             {warming ? t.preview.warmingUp : t.preview.warmup}
@@ -160,19 +162,20 @@ export const STUDIO_ENV = {
         </div>
       </div>
 
-      {/* Sandpack Live Preview */}
-      <div className="flex flex-1 justify-center overflow-auto bg-slate-950 p-3">
-        <div className={`${widthClass} h-full min-h-[480px] w-full overflow-hidden rounded-lg border border-slate-800`}>
+      {/* Full-Height Sandpack Preview */}
+      <div className="flex flex-1 justify-center overflow-hidden p-4">
+        <div className={`${widthClass} flex h-full w-full flex-col overflow-hidden border border-neutral-300 bg-white shadow-sm`}>
           <SandpackProvider
             key={`${version}-${reloadNonce}`}
             template="react-ts"
-            theme="dark"
+            theme="light"
             files={sandpackFiles}
             customSetup={{ dependencies }}
+            style={{ height: '100%', display: 'flex', flexDirection: 'column', flex: 1 }}
           >
             <SandpackErrorBridge onPreviewError={onPreviewError} />
-            <SandpackLayout style={{ height: '100%', border: 'none' }}>
-              <SandpackPreview style={{ height: '100%' }} showOpenInCodeSandbox={false} />
+            <SandpackLayout style={{ height: '100%', flex: 1, border: 'none', borderRadius: 0 }}>
+              <SandpackPreview style={{ height: '100%', flex: 1 }} showOpenInCodeSandbox={false} />
             </SandpackLayout>
           </SandpackProvider>
         </div>
