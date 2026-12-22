@@ -11,9 +11,15 @@ import { getDict, type Locale } from './i18n';
 
 export function App() {
   const params = new URLSearchParams(window.location.search);
-  const projectId = params.get('projectId') ?? '00000000-0000-0000-0000-000000000001';
-  const authToken = params.get('token') ?? 'dev-studio-session';
+  const initialProjectId =
+    params.get('projectId') ?? sessionStorage.getItem('studio_project_id') ?? '00000000-0000-0000-0000-000000000001';
+  const initialToken = params.get('token') ?? sessionStorage.getItem('studio_auth_token') ?? '';
   const apiBase = import.meta.env.VITE_STUDIO_API_URL ?? '';
+
+  const [projectId, setProjectId] = useState(initialProjectId);
+  const [authToken, setAuthToken] = useState(initialToken);
+  const [loginProjectId, setLoginProjectId] = useState(initialProjectId);
+  const [loginToken, setLoginToken] = useState(initialToken);
 
   const api = useMemo(() => new StudioApiClient(apiBase, authToken), [apiBase, authToken]);
 
@@ -31,6 +37,10 @@ export function App() {
   const t = getDict(locale);
 
   const loadStudio = useCallback(async () => {
+    if (!authToken) {
+      setStudio(null);
+      return;
+    }
     try {
       const [state, snips] = await Promise.all([
         api.getStudioState(projectId),
@@ -40,9 +50,10 @@ export function App() {
       setSnippets(snips);
       setError(null);
     } catch (err) {
+      setStudio(null);
       setError(err instanceof Error ? err.message : 'Failed to load Studio');
     }
-  }, [api, projectId]);
+  }, [api, projectId, authToken]);
 
   useEffect(() => {
     void loadStudio();
@@ -60,10 +71,65 @@ export function App() {
     onExportJobUpdated: (payload) => setExportStatus(payload.status),
   });
 
-  if (error && !studio) {
+  if (!authToken || (error && !studio)) {
     return (
-      <div className="flex h-full items-center justify-center bg-slate-950 p-6 text-sm text-rose-300">
-        {error}
+      <div className="flex h-full items-center justify-center bg-slate-950 p-6">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const cleanProj = loginProjectId.trim() || '00000000-0000-0000-0000-000000000001';
+            const cleanTok = loginToken.trim();
+            sessionStorage.setItem('studio_project_id', cleanProj);
+            sessionStorage.setItem('studio_auth_token', cleanTok);
+            setError(null);
+            setProjectId(cleanProj);
+            setAuthToken(cleanTok);
+          }}
+          className="w-full max-w-md space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl"
+        >
+          <div>
+            <h1 className="text-lg font-semibold text-white">Core Platform Studio</h1>
+            <p className="mt-1 text-xs text-slate-400">
+              Sign in with your Control Plane session JWT or <code className="text-indigo-300">STUDIO_ADMIN_SECRET</code>.
+            </p>
+          </div>
+
+          {error && (
+            <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+              {error}
+            </div>
+          )}
+
+          <label className="block">
+            <span className="text-xs font-medium text-slate-300">Project ID (UUID)</span>
+            <input
+              type="text"
+              required
+              value={loginProjectId}
+              onChange={(e) => setLoginProjectId(e.target.value)}
+              className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-xs font-medium text-slate-300">Access Token / STUDIO_ADMIN_SECRET</span>
+            <input
+              type="password"
+              required
+              value={loginToken}
+              onChange={(e) => setLoginToken(e.target.value)}
+              placeholder="Paste STUDIO_ADMIN_SECRET or user JWT"
+              className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-indigo-500 focus:outline-none"
+            />
+          </label>
+
+          <button
+            type="submit"
+            className="w-full rounded-md bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+          >
+            Open Studio Workspace
+          </button>
+        </form>
       </div>
     );
   }

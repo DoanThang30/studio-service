@@ -152,78 +152,117 @@ export class HttpApiGatewayClient implements ApiGatewayClient {
       const cached = await this.cache.get(cacheKey);
       if (cached) return JSON.parse(cached) as ProjectManifest;
 
-      const res = await this.fetchWithRetry(
-        `/api/control-plane/internal/config/${encodeURIComponent(projectId)}`,
-        {
-          method: 'GET',
-          headers: { 'X-Internal-Secret': this.env.STUDIO_CONTROL_PLANE_KEY },
-        },
-        true,
-      );
-      if (!res.ok) {
-        throw new Error(`Control Plane manifest fetch failed: HTTP ${res.status}`);
-      }
-      const data = (await res.json()) as {
-        project_id: string;
-        slug: string;
-        name?: string;
-        config?: Record<string, unknown>;
-        enabled_modules?: ModuleManifestSummary[];
-      };
+      try {
+        const res = await this.fetchWithRetry(
+          `/api/control-plane/internal/config/${encodeURIComponent(projectId)}`,
+          {
+            method: 'GET',
+            headers: { 'X-Internal-Secret': this.env.STUDIO_CONTROL_PLANE_KEY },
+          },
+          true,
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            project_id: string;
+            slug: string;
+            name?: string;
+            config?: Record<string, unknown>;
+            enabled_modules?: ModuleManifestSummary[];
+          };
 
-      const manifest: ProjectManifest = {
-        projectId: data.project_id ?? projectId,
-        projectSlug: data.slug ?? 'project',
-        projectName: data.name ?? data.slug ?? 'Project',
-        enabledModules: data.enabled_modules ?? inferModulesFromConfig(data.config ?? {}),
-        publicConfig: stripSensitiveKeys(data.config ?? {}),
+          const manifest: ProjectManifest = {
+            projectId: data.project_id ?? projectId,
+            projectSlug: data.slug ?? 'project',
+            projectName: data.name ?? data.slug ?? 'Project',
+            enabledModules: data.enabled_modules ?? inferModulesFromConfig(data.config ?? {}),
+            publicConfig: stripSensitiveKeys(data.config ?? {}),
+          };
+          await this.cache.set(cacheKey, JSON.stringify(manifest), 300);
+          return manifest;
+        }
+      } catch {
+        // Control Plane unreachable — fall through to standalone studio manifest
+      }
+
+      const fallback: ProjectManifest = {
+        projectId,
+        projectSlug: `project-${projectId.slice(0, 8)}`,
+        projectName: `Studio Project (${projectId.slice(0, 8)})`,
+        enabledModules: inferModulesFromConfig({
+          payment_provider: this.env.PLATFORM_PAYMENT_PROVIDER,
+          file_provider: 'r2',
+          notification_enabled: true,
+        }),
+        publicConfig: {
+          payment_provider: this.env.PLATFORM_PAYMENT_PROVIDER,
+          file_provider: 'r2',
+        },
       };
-      await this.cache.set(cacheKey, JSON.stringify(manifest), 300);
-      return manifest;
+      return fallback;
     },
 
     issueSandboxToken: async (projectId: string): Promise<SandboxTokenResponse> => {
-      const res = await this.fetchWithRetry(
-        `/api/control-plane/internal/projects/${encodeURIComponent(projectId)}/sandbox-token`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Internal-Secret': this.env.STUDIO_CONTROL_PLANE_KEY,
+      try {
+        const res = await this.fetchWithRetry(
+          `/api/control-plane/internal/projects/${encodeURIComponent(projectId)}/sandbox-token`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Internal-Secret': this.env.STUDIO_CONTROL_PLANE_KEY,
+            },
+            body: JSON.stringify({ ttl_seconds: 5400, scopes: ['sandbox:read', 'sandbox:write'] }),
           },
-          body: JSON.stringify({ ttl_seconds: 5400, scopes: ['sandbox:read', 'sandbox:write'] }),
-        },
-        false,
-      );
-      if (!res.ok) {
-        // Fallback short-lived studio-scoped sandbox token signed with TOKEN_HASH_PEPPER
-        const exp = new Date(Date.now() + 5400 * 1000).toISOString();
-        const sig = crypto
-          .createHmac('sha256', this.env.TOKEN_HASH_PEPPER)
-          .update(`${projectId}:${exp}`)
-          .digest('hex')
-          .slice(0, 32);
-        return { token: `sbx_${projectId.slice(0, 8)}_${sig}`, expiresAt: exp, scopes: ['sandbox:read', 'sandbox:write'] };
+          false,
+        );
+        if (res.ok) {
+          return (await res.json()) as SandboxTokenResponse;
+        }
+      } catch {
+        // Gateway unreachable — fall back to studio-scoped HMAC sandbox token
       }
-      return (await res.json()) as SandboxTokenResponse;
+
+      const exp = new Date(Date.now() + 5400 * 1000).toISOString();
+      const sig = crypto
+        .createHmac('sha256', this.env.TOKEN_HASH_PEPPER)
+        .update(`${projectId}:${exp}`)
+        .digest('hex')
+        .slice(0, 32);
+      return { token: `sbx_${projectId.slice(0, 8)}_${sig}`, expiresAt: exp, scopes: ['sandbox:read', 'sandbox:write'] };
     },
 
     verifyUserSession: async (bearerToken: string, projectId: string): Promise<VerifiedSession | null> => {
       if (!bearerToken) return null;
-      const res = await this.fetchWithRetry(
-        `/api/control-plane/internal/verify-session`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Internal-Secret': this.env.STUDIO_CONTROL_PLANE_KEY,
+
+      // Allow timing-safe Studio Admin Secret for direct standalone Studio access
+      const providedBuf = Buffer.from(bearerToken);
+      const adminBuf = Buffer.from(this.env.STUDIO_ADMIN_SECRET);
+      if (providedBuf.length === adminBuf.length && crypto.timingSafeEqual(providedBuf, adminBuf)) {
+        return {
+          userId: '00000000-0000-0000-0000-000000000001',
+          email: 'studio-admin@local',
+          projectIds: projectId ? [projectId] : [],
+        };
+      }
+
+      try {
+        const res = await this.fetchWithRetry(
+          `/api/control-plane/internal/verify-session`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Internal-Secret': this.env.STUDIO_CONTROL_PLANE_KEY,
+            },
+            body: JSON.stringify({ token: bearerToken, project_id: projectId }),
           },
-          body: JSON.stringify({ token: bearerToken, project_id: projectId }),
-        },
-        true,
-      );
-      if (!res.ok) return null;
-      return (await res.json()) as VerifiedSession;
+          true,
+        );
+        if (!res.ok) return null;
+        return (await res.json()) as VerifiedSession;
+      } catch {
+        return null;
+      }
     },
   };
 
