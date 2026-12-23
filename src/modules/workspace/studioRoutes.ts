@@ -128,7 +128,12 @@ export function createStudioRouter(deps: StudioRouterDeps): Hono<StudioAuthEnv> 
         created_at: t.created_at,
       })),
       preview_errors: previewErrors,
-      entitlement,
+      entitlement: {
+        ...entitlement,
+        paywall_enabled: env.PAYWALL_ENABLED,
+        price: env.EXPORT_PRICE_AMOUNT,
+        currency: env.EXPORT_CURRENCY,
+      },
       sandbox: {
         token: sandboxToken.token,
         expires_at: sandboxToken.expiresAt,

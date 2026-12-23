@@ -84,4 +84,52 @@ describe('Paywall Guard, Idempotent HMAC Webhook & Tenant Credential Isolation',
     });
     expect(invalidTransition.status).toBe(409);
   });
+
+  it('includes paywall config in /studio entitlement and redirects browser export downloads to File Service URL', async () => {
+    const { app } = createTestHarness({
+      PAYWALL_ENABLED: false,
+      EXPORT_PRICE_AMOUNT: 99000,
+      EXPORT_CURRENCY: 'VND',
+    });
+
+    const studioRes = await app.request(`/api/v1/projects/${PROJECT_ID}/studio`, {
+      headers: { Authorization: 'Bearer valid-user-jwt' },
+    });
+    expect(studioRes.status).toBe(200);
+    const studioBody = (await studioRes.json()) as {
+      entitlement: { paywall_enabled: boolean; price: number; currency: string };
+    };
+    expect(studioBody.entitlement.paywall_enabled).toBe(false);
+    expect(studioBody.entitlement.price).toBe(99000);
+    expect(studioBody.entitlement.currency).toBe('VND');
+
+    const expRes = await app.request(`/api/v1/projects/${PROJECT_ID}/export`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer valid-user-jwt',
+      },
+      body: JSON.stringify({ target_backend_lang: 'typescript-node' }),
+    });
+    expect(expRes.status).toBe(200);
+    const expBody = (await expRes.json()) as { download_endpoint: string };
+
+    // Browser navigation (<a href=...>) receives 302 redirect to the signed ZIP download URL
+    const dlBrowserRes = await app.request(expBody.download_endpoint, {
+      headers: {
+        Authorization: 'Bearer valid-user-jwt',
+        Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+      },
+    });
+    expect(dlBrowserRes.status).toBe(302);
+    expect(dlBrowserRes.headers.get('Location')).toContain('https://files.example.test/download/');
+
+    // API clients requesting ?format=json still receive the JSON envelope
+    const dlJsonRes = await app.request(`${expBody.download_endpoint}?format=json`, {
+      headers: { Authorization: 'Bearer valid-user-jwt' },
+    });
+    expect(dlJsonRes.status).toBe(200);
+    const dlJson = (await dlJsonRes.json()) as { download_url: string };
+    expect(dlJson.download_url).toContain('https://files.example.test/download/');
+  });
 });

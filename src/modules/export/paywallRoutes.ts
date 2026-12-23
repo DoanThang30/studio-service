@@ -250,7 +250,11 @@ export function createPaywallRouter(deps: PaywallRouterDeps): Hono<StudioAuthEnv
     }
 
     const url = await gatewayClient.platformFiles.getDownloadUrl(job.file_service_id);
-    return c.json({ download_url: url, expires_in_seconds: env.EXPORT_ZIP_PRESIGN_TTL_SECONDS });
+    const accept = c.req.header('Accept') ?? '';
+    if (c.req.query('format') === 'json' || (accept.includes('application/json') && !accept.includes('text/html'))) {
+      return c.json({ download_url: url, expires_in_seconds: env.EXPORT_ZIP_PRESIGN_TTL_SECONDS });
+    }
+    return c.redirect(url, 302);
   });
 
   return app;
