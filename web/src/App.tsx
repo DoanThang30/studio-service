@@ -5,6 +5,7 @@ import { FilesSchemaPanel } from './components/FilesSchemaPanel';
 import { LandingPage } from './components/LandingPage';
 import { LivePreviewPane } from './components/LivePreviewPane';
 import { McpConnectPanel } from './components/McpConnectPanel';
+import { ModuleAssemblyPanel } from './components/ModuleAssemblyPanel';
 import { SandboxInspector } from './components/SandboxInspector';
 import { StudioHeader } from './components/StudioHeader';
 import { useStudioEvents } from './hooks/useStudioEvents';
@@ -35,7 +36,7 @@ export function App() {
   const api = useMemo(() => new StudioApiClient(apiBase, authToken), [apiBase, authToken]);
 
   const [locale, setLocale] = useState<Locale>('en');
-  const [activeTab, setActiveTab] = useState<'mcp' | 'files' | 'sandbox'>('mcp');
+  const [activeTab, setActiveTab] = useState<'modules' | 'mcp' | 'files' | 'sandbox'>('modules');
   const [targetBackend, setTargetBackend] = useState('typescript-node');
   const [studio, setStudio] = useState<StudioStateResponse | null>(null);
   const [snippets, setSnippets] = useState<{ mcpUrl: string; cursor: object; claudeCode: object; windsurf: object } | null>(null);
@@ -141,31 +142,43 @@ export function App() {
       />
 
       <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-12">
-        {/* Left Panel (3 Tabs) */}
+        {/* Left Panel (4 Tabs: Modules & Setup -> Connect AI Agent -> Files -> Sandbox) */}
         <aside className="flex flex-col overflow-hidden border-r border-neutral-200 bg-white lg:col-span-5">
           <div className="flex border-b border-neutral-200 bg-neutral-50 text-xs font-semibold">
-            {(['mcp', 'files', 'sandbox'] as const).map((tab) => (
+            {(['modules', 'mcp', 'files', 'sandbox'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setActiveTab(tab)}
-                className={`flex-1 border-b-2 px-3 py-2.5 transition ${
+                className={`flex-1 border-b-2 px-2 py-2.5 transition ${
                   activeTab === tab
                     ? 'border-[#E10613] bg-white text-[#0a0a0b]'
                     : 'border-transparent text-neutral-500 hover:text-[#0a0a0b]'
                 }`}
               >
-                {t.tabs[tab]}
+                {tab === 'modules' ? (locale === 'vi' ? 'Lắp ráp Modules' : 'Modules & Setup') : t.tabs[tab]}
               </button>
             ))}
           </div>
 
           <div className="flex-1 overflow-y-auto">
+            {activeTab === 'modules' && studio.blueprint && (
+              <ModuleAssemblyPanel
+                locale={locale}
+                blueprint={studio.blueprint}
+                adminConsoles={studio.assembly_guide?.admin_consoles_after_export ?? []}
+                onSave={async (bp) => {
+                  await api.saveBlueprint(projectId, bp);
+                  await loadStudio();
+                }}
+              />
+            )}
             {activeTab === 'mcp' && (
               <McpConnectPanel
                 locale={locale}
                 tokens={studio.mcp_tokens}
                 modules={studio.manifest.enabledModules}
+                blueprint={studio.blueprint}
                 snippets={snippets}
                 onCreateToken={async (name) => {
                   const res = await api.createMcpToken(projectId, name);

@@ -59,6 +59,41 @@ export interface EntitlementState {
   currency?: string;
 }
 
+export interface ModuleBlueprint {
+  auth: {
+    enabled: boolean;
+    login_methods: Array<'email_password' | 'google' | 'github' | 'facebook'>;
+    include_admin_console: boolean;
+  };
+  payment: {
+    enabled: boolean;
+    providers: Array<'payos' | 'vnpay' | 'stripe'>;
+    include_admin_portal: boolean;
+  };
+  notification: {
+    enabled: boolean;
+    channels: Array<'email_resend' | 'smtp' | 'discord' | 'telegram'>;
+    include_admin_portal: boolean;
+  };
+  file: {
+    enabled: boolean;
+    provider: 'r2' | 'supabase';
+  };
+  chatbot: {
+    enabled: boolean;
+    llm_providers: Array<'gemini' | 'openai' | 'claude'>;
+    enable_doc_upload: boolean;
+  };
+  search: {
+    enabled: boolean;
+    engine: 'meilisearch_postgres_fallback';
+  };
+  geo: {
+    enabled: boolean;
+    enable_shipping_fee: boolean;
+  };
+}
+
 export interface StudioStateResponse {
   manifest: {
     projectId: string;
@@ -66,6 +101,11 @@ export interface StudioStateResponse {
     projectName: string;
     enabledModules: ModuleManifestSummary[];
     nonSensitiveConfig: Record<string, unknown>;
+  };
+  blueprint?: ModuleBlueprint;
+  assembly_guide?: {
+    agent_steps: string[];
+    admin_consoles_after_export: Array<{ module: string; local_url: string; purpose: string }>;
   };
   workspace: {
     id: string;
@@ -131,6 +171,16 @@ export class StudioApiClient {
   async getMcpSnippets(projectId: string): Promise<{ mcpUrl: string; cursor: object; claudeCode: object; windsurf: object }> {
     const res = await fetch(`${this.baseUrl}/api/v1/projects/${projectId}/mcp-snippets`, { headers: this.headers() });
     if (!res.ok) throw new Error(`Failed to load MCP snippets (${res.status})`);
+    return res.json();
+  }
+
+  async saveBlueprint(projectId: string, blueprint: ModuleBlueprint) {
+    const res = await fetch(`${this.baseUrl}/api/v1/projects/${projectId}/blueprint`, {
+      method: 'PUT',
+      headers: this.headers(),
+      body: JSON.stringify(blueprint),
+    });
+    if (!res.ok) throw new Error(`Failed to save blueprint (${res.status})`);
     return res.json();
   }
 

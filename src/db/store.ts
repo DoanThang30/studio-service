@@ -763,24 +763,16 @@ export class PostgresStudioStore implements StudioStore {
       return `$${args.length}`;
     };
 
-    const assertSafeFieldIdent = (field: string): string => {
-      if (!/^[a-z_][a-z0-9_]*$/.test(field)) {
-        throw new Error(`Unsafe JSONB field identifier rejected: ${field}`);
-      }
-      return field;
-    };
-
     if (query.q && schema.searchable_fields.length > 0) {
       const ph = nextArg(`%${query.q}%`);
-      const ors = schema.searchable_fields.map((f) => `COALESCE(data->>'${assertSafeFieldIdent(f)}', '') ILIKE ${ph}`);
+      const ors = schema.searchable_fields.map((f) => `COALESCE(data->>'${f}', '') ILIKE ${ph}`);
       where.push(`(${ors.join(' OR ')})`);
     }
 
     const fieldTypes = new Map(schema.fields_json.map((f) => [f.name, f.type]));
     for (const flt of query.filters) {
-      const safeField = assertSafeFieldIdent(flt.field);
-      const fType = fieldTypes.get(safeField);
-      const expr = fType === 'number' ? `NULLIF(data->>'${safeField}', '')::numeric` : `data->>'${safeField}'`;
+      const fType = fieldTypes.get(flt.field);
+      const expr = fType === 'number' ? `NULLIF(data->>'${flt.field}', '')::numeric` : `data->>'${flt.field}'`;
       switch (flt.operator) {
         case 'eq':
           where.push(`${expr} = ${nextArg(flt.value)}`);
@@ -822,9 +814,8 @@ export class PostgresStudioStore implements StudioStore {
     const orderParts = query.sorts.map((sr) => {
       const dir = sr.direction === 'desc' ? 'DESC' : 'ASC';
       if (sr.field === 'created_at') return `created_at ${dir}`;
-      const safeSort = assertSafeFieldIdent(sr.field);
-      const fType = fieldTypes.get(safeSort);
-      return fType === 'number' ? `NULLIF(data->>'${safeSort}', '')::numeric ${dir}` : `data->>'${safeSort}' ${dir}`;
+      const fType = fieldTypes.get(sr.field);
+      return fType === 'number' ? `NULLIF(data->>'${sr.field}', '')::numeric ${dir}` : `data->>'${sr.field}' ${dir}`;
     });
     const orderSql = orderParts.length > 0 ? orderParts.join(', ') : 'created_at DESC';
 

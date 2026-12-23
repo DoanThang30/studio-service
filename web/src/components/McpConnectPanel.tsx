@@ -1,6 +1,6 @@
 import { Check, Copy, KeyRound, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import type { McpTokenMeta, ModuleManifestSummary } from '../api/studioApi';
+import type { McpTokenMeta, ModuleBlueprint, ModuleManifestSummary } from '../api/studioApi';
 import type { Locale } from '../i18n';
 import { getDict } from '../i18n';
 
@@ -8,12 +8,13 @@ interface Props {
   locale: Locale;
   tokens: McpTokenMeta[];
   modules: ModuleManifestSummary[];
+  blueprint?: ModuleBlueprint;
   snippets: { mcpUrl: string; cursor: object; claudeCode: object; windsurf: object } | null;
   onCreateToken: (name: string) => Promise<{ plaintext_token: string; snippets: { mcpUrl: string; cursor: object; claudeCode: object; windsurf: object } }>;
   onRevokeToken: (tokenId: string) => Promise<void>;
 }
 
-export function McpConnectPanel({ locale, tokens, modules, snippets, onCreateToken, onRevokeToken }: Props) {
+export function McpConnectPanel({ locale, tokens, modules, blueprint, snippets, onCreateToken, onRevokeToken }: Props) {
   const t = getDict(locale);
   const [tokenName, setTokenName] = useState('');
   const [creating, setCreating] = useState(false);
@@ -43,7 +44,13 @@ export function McpConnectPanel({ locale, tokens, modules, snippets, onCreateTok
   };
 
   const moduleNames = modules.map((m) => m.name).join(', ') || 'Core Modules';
-  const samplePrompt = `Call get_project_context first to inspect my enabled modules (${moduleNames}) and API Gateway contract. Then define_entity_schemas for my business domain, seed_sandbox_data with realistic records, and build a clean interactive React prototype via upsert_workspace_files.`;
+  const authDetail = blueprint?.auth.enabled
+    ? ` Build a Login page with ONLY these methods: [${blueprint.auth.login_methods.join(', ')}] wired to Aegis Auth.`
+    : '';
+  const payDetail = blueprint?.payment.enabled
+    ? ` Wire Checkout to Payment Gateway (${blueprint.payment.providers.join(', ')}).`
+    : '';
+  const samplePrompt = `Call get_project_context first to inspect my module_blueprint (${moduleNames}) and assembly_guide. If I need different login methods or modules, ask me and call configure_project_modules.${authDetail}${payDetail} Then define_entity_schemas, seed_sandbox_data, and push the full interactive React app via upsert_workspace_files.`;
 
   const snippetJson = effectiveSnippets
     ? JSON.stringify(effectiveSnippets[ideTab], null, 2)
