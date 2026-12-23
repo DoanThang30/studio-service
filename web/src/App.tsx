@@ -37,6 +37,7 @@ export function App() {
 
   const [locale, setLocale] = useState<Locale>('en');
   const [activeTab, setActiveTab] = useState<'modules' | 'mcp' | 'files' | 'sandbox'>('modules');
+  const [mobilePane, setMobilePane] = useState<'builder' | 'preview'>('builder');
   const [targetBackend, setTargetBackend] = useState('typescript-node');
   const [studio, setStudio] = useState<StudioStateResponse | null>(null);
   const [snippets, setSnippets] = useState<{ mcpUrl: string; cursor: object; claudeCode: object; windsurf: object } | null>(null);
@@ -141,22 +142,48 @@ export function App() {
         onSignOut={handleSignOut}
       />
 
+      {/* Mobile Compact Switcher (< lg): 100% viewport for Builder OR Live Preview */}
+      <div className="flex border-b border-neutral-200 bg-neutral-50 p-1 text-xs font-bold lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobilePane('builder')}
+          className={`flex-1 py-2 transition ${
+            mobilePane === 'builder' ? 'bg-[#0a0a0b] text-white' : 'text-neutral-500'
+          }`}
+        >
+          {locale === 'vi' ? 'Cấu hình' : 'Builder'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('preview')}
+          className={`flex-1 py-2 transition ${
+            mobilePane === 'preview' ? 'bg-[#E10613] text-white' : 'text-neutral-500'
+          }`}
+        >
+          {locale === 'vi' ? 'Xem trước' : 'Live Preview'}
+        </button>
+      </div>
+
       <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-12">
-        {/* Left Panel (4 Tabs: Modules & Setup -> Connect AI Agent -> Files -> Sandbox) */}
-        <aside className="flex flex-col overflow-hidden border-r border-neutral-200 bg-white lg:col-span-5">
-          <div className="flex border-b border-neutral-200 bg-neutral-50 text-xs font-semibold">
+        {/* Left Panel (4 Tabs) */}
+        <aside
+          className={`${
+            mobilePane === 'builder' ? 'flex' : 'hidden'
+          } flex-col overflow-hidden border-r border-neutral-200 bg-white lg:col-span-5 lg:flex`}
+        >
+          <div className="flex overflow-x-auto border-b border-neutral-200 bg-neutral-50 text-xs font-semibold">
             {(['modules', 'mcp', 'files', 'sandbox'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setActiveTab(tab)}
-                className={`flex-1 border-b-2 px-2 py-2.5 transition ${
+                className={`shrink-0 flex-1 whitespace-nowrap border-b-2 px-3 py-2.5 transition ${
                   activeTab === tab
                     ? 'border-[#E10613] bg-white text-[#0a0a0b]'
                     : 'border-transparent text-neutral-500 hover:text-[#0a0a0b]'
                 }`}
               >
-                {tab === 'modules' ? (locale === 'vi' ? 'Lắp ráp Modules' : 'Modules & Setup') : t.tabs[tab]}
+                {tab === 'modules' ? (locale === 'vi' ? 'Modules' : 'Modules') : t.tabs[tab]}
               </button>
             ))}
           </div>
@@ -215,7 +242,7 @@ export function App() {
         </aside>
 
         {/* Right Panel: Live Sandpack Preview */}
-        <main className="overflow-hidden lg:col-span-7">
+        <main className={`${mobilePane === 'preview' ? 'block' : 'hidden'} h-full overflow-hidden lg:col-span-7 lg:block`}>
           <LivePreviewPane
             locale={locale}
             version={studio.workspace.version}

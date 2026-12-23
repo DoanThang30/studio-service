@@ -58,7 +58,11 @@ export function LivePreviewPane({
   const sandpackFiles = useMemo(() => {
     const map: Record<string, string> = {};
     for (const f of files) {
-      map[f.path] = f.content;
+      // Exclude backend & infra files from in-browser React Sandpack bundler
+      if (f.path.startsWith('/backend/') || f.path.startsWith('/infra/')) continue;
+      // Map /frontend/src/... -> /src/... seamlessly for Sandpack
+      const spPath = f.path.startsWith('/frontend/') ? f.path.slice('/frontend'.length) : f.path;
+      map[spPath] = f.content;
     }
     if (!map['/App.tsx'] && !map['/src/App.tsx']) {
       map['/App.tsx'] = `export default function App() {
@@ -105,16 +109,14 @@ export const STUDIO_ENV = {
   return (
     <div className="editorial-dots flex h-full flex-col bg-[#f5f5f5]">
       {/* Preview Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            {t.preview.synced} v{version}
-          </span>
-        </div>
+      <div className="flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-3 py-2 sm:px-4 sm:py-2.5">
+        <span className="inline-flex items-center gap-1.5 border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          v{version}
+        </span>
 
-        <div className="flex items-center gap-2">
-          <div className="flex border border-neutral-200 bg-white">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="hidden border border-neutral-200 bg-white sm:flex">
             <button
               type="button"
               title={t.preview.desktop}
@@ -144,27 +146,27 @@ export const STUDIO_ENV = {
           <button
             type="button"
             onClick={() => setReloadNonce((n) => n + 1)}
-            className="flex items-center gap-1 border border-neutral-200 bg-white px-2.5 py-1 text-xs font-medium text-[#0a0a0b] transition hover:border-[#0a0a0b]"
+            className="flex items-center gap-1 border border-neutral-200 bg-white px-2 py-1 text-xs font-medium text-[#0a0a0b] transition hover:border-[#0a0a0b]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            {t.preview.refresh}
+            <span className="hidden sm:inline">{t.preview.refresh}</span>
           </button>
 
           <button
             type="button"
             disabled={warming}
             onClick={handleWarmup}
-            className="flex items-center gap-1 border border-neutral-200 bg-white px-2.5 py-1 text-xs font-medium text-[#E10613] transition hover:border-[#E10613] disabled:opacity-50"
+            className="flex items-center gap-1 border border-neutral-200 bg-white px-2 py-1 text-xs font-medium text-[#E10613] transition hover:border-[#E10613] disabled:opacity-50"
           >
             <Flame className="h-3.5 w-3.5" />
-            {warming ? t.preview.warmingUp : t.preview.warmup}
+            <span className="hidden sm:inline">{warming ? t.preview.warmingUp : t.preview.warmup}</span>
           </button>
         </div>
       </div>
 
       {/* Full-Height Sandpack Preview */}
-      <div className="flex flex-1 justify-center overflow-hidden p-4">
-        <div className={`${widthClass} flex h-full w-full flex-col overflow-hidden border border-neutral-300 bg-white shadow-sm`}>
+      <div className="flex flex-1 justify-center overflow-hidden p-0 sm:p-4">
+        <div className={`${widthClass} flex h-full w-full flex-col overflow-hidden bg-white sm:border sm:border-neutral-300 sm:shadow-sm`}>
           <SandpackProvider
             key={`${version}-${reloadNonce}`}
             template="react-ts"

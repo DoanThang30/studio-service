@@ -1,17 +1,27 @@
-import type { ModuleBlueprint } from './blueprint.js';
+import type { EntitySchema } from '../../db/types.js';
+import { generateComposeBundle } from '../export/composeGenerator.js';
+import { TypeScriptNodeGenerator } from '../export/generators/typescriptNode.js';
+import { blueprintToEnabledModules, type ModuleBlueprint } from './blueprint.js';
+
+export interface ScaffoldOptions {
+  projectId?: string;
+  projectSlug?: string;
+  projectName?: string;
+  schemas?: EntitySchema[];
+}
+
+const tsBackendGenerator = new TypeScriptNodeGenerator();
 
 /**
- * Generates a clean, 100% interactive Sandpack React app (/src/config/modules.ts + /src/App.tsx)
- * with zero technical clutter tags, where ALL 7 toggleable modules are interactively testable:
- *   01 Auth (Google / GitHub / Facebook / Email icons + real modal)
- *   02 Payments (Checkout modal with provider selector + QR + Confirm Payment)
- *   03 Notifications (Interactive Bell Center showing live Email/Discord/Telegram alerts)
- *   04 File Storage (Real file/image upload with thumbnail preview & gallery)
- *   05 AI Assistant (Interactive chat + .txt/.md document upload for live RAG matching)
- *   06 Smart Search (Search + Category + Price range + Sort)
- *   07 Delivery & Shipping (Interactive distance & shipping fee estimator)
+ * Generates a full-stack workspace cleanly separated into:
+ *   - `/frontend/...` (Interactive React Sandpack app + module config + API client)
+ *   - `/backend/...`  (Hono + pg API routes, SQL schema migration, & enabled Core Service clients)
+ *   - `/infra/...`    (Dynamic docker-compose.yml, gateway/Caddyfile, & .env.example)
  */
-export function scaffoldWorkspaceFromBlueprint(bp: ModuleBlueprint): Array<{ path: string; content: string }> {
+export function scaffoldWorkspaceFromBlueprint(
+  bp: ModuleBlueprint,
+  opts: ScaffoldOptions = {},
+): Array<{ path: string; content: string }> {
   const modulesConfigTs = `export const MODULE_BLUEPRINT = ${JSON.stringify(bp, null, 2)} as const;
 `;
 
@@ -255,15 +265,36 @@ export default function App() {
   const totalRevenue = orders.reduce((acc, o) => acc + (Number(o.data.total_amount) || 0), 0);
 
   return (
-    <div style={{ fontFamily: 'Inter, system-ui, sans-serif', background: '#fff', color: '#0a0a0b', minHeight: '100vh', position: 'relative' }}>
+    <div className="cs-root" style={{ fontFamily: 'Inter, system-ui, sans-serif', background: '#fff', color: '#0a0a0b', minHeight: '100vh', position: 'relative' }}>
+      <style>{\`
+        * { box-sizing: border-box; }
+        .cs-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid #ececec; }
+        .cs-nav { display: flex; align-items: center; gap: 4px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+        .cs-nav::-webkit-scrollbar { display: none; }
+        .cs-kpi { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid #ececec; }
+        .cs-kpi-cell { padding: 14px 20px; border-right: 1px solid #ececec; min-width: 0; }
+        .cs-kpi-cell:last-child { border-right: none; }
+        .cs-main { padding: 20px; }
+        .cs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+        .cs-order-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #ececec; gap: 10px; }
+        .cs-chat-box { width: 320px; max-width: calc(100vw - 24px); }
+        @media (max-width: 540px) {
+          .cs-header { padding: 10px 12px; gap: 8px; }
+          .cs-kpi-cell { padding: 10px 10px; }
+          .cs-kpi-val { font-size: 15px !important; }
+          .cs-main { padding: 12px; }
+          .cs-grid { grid-template-columns: 1fr; gap: 10px; }
+          .cs-order-row { flex-direction: column; align-items: flex-start; padding: 12px; }
+        }
+      \`}</style>
       {/* Clean Navigation Header */}
-      <header style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '14px 24px', borderBottom: '1px solid #ececec' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ background: '#E10613', color: '#fff', width: 24, height: 24, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 12 }}>C</span>
-          <strong style={{ fontSize: 15, letterSpacing: '-0.02em' }}>Core Store</strong>
+      <header className="cs-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ background: '#E10613', color: '#fff', width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 11 }}>C</span>
+          <strong style={{ fontSize: 14, letterSpacing: '-0.02em' }}>Core Store</strong>
         </div>
 
-        <nav style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+        <nav className="cs-nav">
           <button onClick={() => setTab('products')} style={{ padding: '6px 12px', fontSize: 12, fontWeight: 600, border: 'none', borderBottom: tab === 'products' ? '2px solid #E10613' : '2px solid transparent', background: 'transparent', color: tab === 'products' ? '#0a0a0b' : '#737373', cursor: 'pointer' }}>
             Catalog ({totalProducts})
           </button>
@@ -325,23 +356,23 @@ export default function App() {
       </header>
 
       {/* Clean KPI Overview */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', borderBottom: '1px solid #ececec' }}>
-        <div style={{ padding: '16px 24px', borderRight: '1px solid #ececec' }}>
+      <div className="cs-kpi">
+        <div className="cs-kpi-cell">
           <div style={{ fontSize: 11, color: '#737373', fontWeight: 500 }}>Products</div>
-          <div style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }}>{totalProducts}</div>
+          <div className="cs-kpi-val" style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{totalProducts}</div>
         </div>
-        <div style={{ padding: '16px 24px', borderRight: '1px solid #ececec' }}>
+        <div className="cs-kpi-cell">
           <div style={{ fontSize: 11, color: '#737373', fontWeight: 500 }}>Orders</div>
-          <div style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }}>{totalOrders}</div>
+          <div className="cs-kpi-val" style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{totalOrders}</div>
         </div>
-        <div style={{ padding: '16px 24px' }}>
+        <div className="cs-kpi-cell">
           <div style={{ fontSize: 11, color: '#737373', fontWeight: 500 }}>Revenue</div>
-          <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2, color: '#E10613' }}>{fmtVnd(totalRevenue)}</div>
+          <div className="cs-kpi-val" style={{ fontSize: 18, fontWeight: 800, marginTop: 2, color: '#E10613', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fmtVnd(totalRevenue)}</div>
         </div>
       </div>
 
       {/* Main Content */}
-      <main style={{ padding: 24 }}>
+      <main className="cs-main">
         {tab === 'products' && (
           <>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
@@ -370,7 +401,7 @@ export default function App() {
             {loading ? (
               <p style={{ fontSize: 13, color: '#737373' }}>Loading catalog...</p>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
+              <div className="cs-grid">
                 {products.map((p) => (
                   <div key={p.id} style={{ border: '1px solid #e5e5e5', padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: '#fff' }}>
                     <div>
@@ -394,7 +425,7 @@ export default function App() {
         {tab === 'orders' && (
           <div style={{ border: '1px solid #e5e5e5' }}>
             {orders.map((o) => (
-              <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderBottom: '1px solid #ececec' }}>
+              <div key={o.id} className="cs-order-row">
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>{o.data.order_code}</div>
                   <div style={{ fontSize: 12, color: '#525252', marginTop: 2 }}>{o.data.customer_name} · {o.data.customer_email}</div>
@@ -564,7 +595,7 @@ export default function App() {
       {bp.chatbot.enabled && (
         <div style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 40 }}>
           {chatOpen ? (
-            <div style={{ width: 330, border: '1px solid #e5e5e5', background: '#fff', boxShadow: '0 20px 50px rgba(0,0,0,0.18)' }}>
+            <div className="cs-chat-box" style={{ border: '1px solid #e5e5e5', background: '#fff', boxShadow: '0 20px 50px rgba(0,0,0,0.18)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', background: '#0a0a0b', color: '#fff' }}>
                 <strong style={{ fontSize: 13 }}>AI Assistant</strong>
                 <button onClick={() => setChatOpen(false)} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', fontSize: 16 }}>×</button>
@@ -602,8 +633,63 @@ export default function App() {
 }
 `;
 
-  return [
-    { path: '/src/config/modules.ts', content: modulesConfigTs },
-    { path: '/src/App.tsx', content: appTsx },
+  const projectId = opts.projectId ?? '00000000-0000-0000-0000-000000000001';
+  const projectSlug = opts.projectSlug ?? 'studio-app';
+  const projectName = opts.projectName ?? 'Core Studio App';
+  const schemas = opts.schemas ?? [];
+  const enabledModules = blueprintToEnabledModules(bp);
+
+  const manifest = {
+    projectId,
+    projectSlug,
+    projectName,
+    enabledModules,
+    publicConfig: {
+      payment_provider: bp.payment.providers[0] ?? 'payos',
+      file_provider: bp.file.provider,
+    },
+  };
+
+  // 1. Frontend files (/frontend/...)
+  const apiClientTs = `export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/app';
+export const API_GATEWAY_URL = import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8080';
+
+export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(\`\${API_BASE_URL}\${path}\`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+  });
+  if (!res.ok) throw new Error(\`HTTP \${res.status}\`);
+  return res.json() as Promise<T>;
+}
+`;
+
+  const frontendFiles: Array<{ path: string; content: string }> = [
+    { path: '/frontend/src/config/modules.ts', content: modulesConfigTs },
+    { path: '/frontend/src/lib/apiClient.ts', content: apiClientTs },
+    { path: '/frontend/src/App.tsx', content: appTsx },
   ];
+
+  // 2. Backend files (/backend/...) generated from active modules + entity schemas
+  const backendFiles = tsBackendGenerator
+    .generate({
+      manifest,
+      schemas,
+      seedRecords: {},
+      includeSeedSql: false,
+    })
+    .map((f) => ({
+      path: f.path.startsWith('/') ? f.path : `/${f.path}`,
+      content: f.content,
+    }));
+
+  // 3. Infrastructure files (/infra/...)
+  const compose = generateComposeBundle(manifest);
+  const infraFiles: Array<{ path: string; content: string }> = [
+    { path: '/infra/docker-compose.yml', content: compose.dockerComposeYml },
+    { path: '/infra/gateway/Caddyfile', content: compose.caddyfile },
+    { path: '/infra/.env.example', content: compose.envExample },
+  ];
+
+  return [...frontendFiles, ...backendFiles, ...infraFiles];
 }
