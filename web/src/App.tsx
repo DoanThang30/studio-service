@@ -174,7 +174,7 @@ export function App() {
         locale={locale}
         onLocaleChange={setLocale}
         targetBackend={targetBackend}
-        exportUnlocked={studio.entitlement.export_unlocked}
+        exportUnlocked={studio.entitlement.paywall_enabled === false || studio.entitlement.export_unlocked}
         onSelectProject={handleSelectProject}
         onCreateProject={handleCreateProject}
         onOpenExport={() => setExportOpen(true)}
