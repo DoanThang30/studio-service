@@ -28,6 +28,7 @@ export interface Workspace {
   template_type: string;
   entry_file: string;
   dependencies_json: Record<string, string>;
+  module_blueprint?: Record<string, unknown>;
   version: number;
   sandbox_status: 'ACTIVE' | 'EXPIRED' | 'CLEANED';
   last_activity_at: string;

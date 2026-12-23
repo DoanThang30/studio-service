@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHarness } from './testHelpers.js';
+import { signSandboxToken } from '../src/clients/apiGatewayClient.js';
+import { createTestHarness, makeTestEnv } from './testHelpers.js';
 
 const PROJECT_ID = '44444444-4444-4444-4444-444444444444';
-const SANDBOX_TOKEN = `sbx_${PROJECT_ID.slice(0, 8)}_testtoken`;
+const SANDBOX_TOKEN = signSandboxToken(PROJECT_ID, makeTestEnv().TOKEN_HASH_PEPPER, 3600).token;
 
 async function seedProducts() {
   const harness = createTestHarness();
@@ -39,6 +40,20 @@ async function seedProducts() {
 }
 
 describe('Generic Sandbox CRUD Query Parser & Exact Total Count Pagination', () => {
+  it('rejects forged or expired sandbox tokens with 401', async () => {
+    const { app } = await seedProducts();
+    const forged = await app.request(`/api/v1/sandbox/${PROJECT_ID}/collections/products`, {
+      headers: { Authorization: `Bearer sbx_${PROJECT_ID.slice(0, 8)}_9999999999_forgedsig` },
+    });
+    expect(forged.status).toBe(401);
+
+    const expired = signSandboxToken(PROJECT_ID, makeTestEnv().TOKEN_HASH_PEPPER, -60).token;
+    const expRes = await app.request(`/api/v1/sandbox/${PROJECT_ID}/collections/products`, {
+      headers: { Authorization: `Bearer ${expired}` },
+    });
+    expect(expRes.status).toBe(401);
+  });
+
   it('rejects SQL injection attempts and non-whitelisted filter/sort fields with 400', async () => {
     const { app } = await seedProducts();
 

@@ -27,6 +27,7 @@ export interface StudioStore {
     workspaceId: string,
     patch: {
       dependencies_json?: Record<string, string>;
+      module_blueprint?: Record<string, unknown>;
       entry_file?: string;
       ttlHours?: number;
       bumpVersion?: boolean;
@@ -133,12 +134,19 @@ export class MemoryStudioStore implements StudioStore {
 
   async updateWorkspaceMeta(
     workspaceId: string,
-    patch: { dependencies_json?: Record<string, string>; entry_file?: string; ttlHours?: number; bumpVersion?: boolean },
+    patch: {
+      dependencies_json?: Record<string, string>;
+      module_blueprint?: Record<string, unknown>;
+      entry_file?: string;
+      ttlHours?: number;
+      bumpVersion?: boolean;
+    },
   ): Promise<Workspace> {
     const ws = [...this.workspaces.values()].find((w) => w.id === workspaceId);
     if (!ws) throw new Error('workspace not found');
     const now = new Date();
     if (patch.dependencies_json) ws.dependencies_json = { ...ws.dependencies_json, ...patch.dependencies_json };
+    if (patch.module_blueprint) ws.module_blueprint = patch.module_blueprint;
     if (patch.entry_file) ws.entry_file = patch.entry_file;
     if (patch.bumpVersion) ws.version += 1;
     if (patch.ttlHours) ws.expires_at = new Date(now.getTime() + patch.ttlHours * 3600 * 1000).toISOString();
@@ -611,7 +619,13 @@ export class PostgresStudioStore implements StudioStore {
 
   async updateWorkspaceMeta(
     workspaceId: string,
-    patch: { dependencies_json?: Record<string, string>; entry_file?: string; ttlHours?: number; bumpVersion?: boolean },
+    patch: {
+      dependencies_json?: Record<string, string>;
+      module_blueprint?: Record<string, unknown>;
+      entry_file?: string;
+      ttlHours?: number;
+      bumpVersion?: boolean;
+    },
   ): Promise<Workspace> {
     const res = await this.pool.query<Workspace>(
       `UPDATE ${this.t('workspaces')}
@@ -619,14 +633,16 @@ export class PostgresStudioStore implements StudioStore {
            entry_file = COALESCE($2, entry_file),
            version = CASE WHEN $3 THEN version + 1 ELSE version END,
            expires_at = CASE WHEN $4::text IS NOT NULL THEN NOW() + ($4 || ' hours')::interval ELSE expires_at END,
+           module_blueprint = CASE WHEN $5::jsonb IS NOT NULL THEN $5::jsonb ELSE module_blueprint END,
            last_activity_at = NOW(),
            updated_at = NOW()
-       WHERE id = $5 RETURNING *`,
+       WHERE id = $6 RETURNING *`,
       [
         patch.dependencies_json ? JSON.stringify(patch.dependencies_json) : null,
         patch.entry_file ?? null,
         Boolean(patch.bumpVersion),
         patch.ttlHours ? String(patch.ttlHours) : null,
+        patch.module_blueprint ? JSON.stringify(patch.module_blueprint) : null,
         workspaceId,
       ],
     );
@@ -747,16 +763,24 @@ export class PostgresStudioStore implements StudioStore {
       return `$${args.length}`;
     };
 
+    const assertSafeFieldIdent = (field: string): string => {
+      if (!/^[a-z_][a-z0-9_]*$/.test(field)) {
+        throw new Error(`Unsafe JSONB field identifier rejected: ${field}`);
+      }
+      return field;
+    };
+
     if (query.q && schema.searchable_fields.length > 0) {
       const ph = nextArg(`%${query.q}%`);
-      const ors = schema.searchable_fields.map((f) => `COALESCE(data->>'${f}', '') ILIKE ${ph}`);
+      const ors = schema.searchable_fields.map((f) => `COALESCE(data->>'${assertSafeFieldIdent(f)}', '') ILIKE ${ph}`);
       where.push(`(${ors.join(' OR ')})`);
     }
 
     const fieldTypes = new Map(schema.fields_json.map((f) => [f.name, f.type]));
     for (const flt of query.filters) {
-      const fType = fieldTypes.get(flt.field);
-      const expr = fType === 'number' ? `NULLIF(data->>'${flt.field}', '')::numeric` : `data->>'${flt.field}'`;
+      const safeField = assertSafeFieldIdent(flt.field);
+      const fType = fieldTypes.get(safeField);
+      const expr = fType === 'number' ? `NULLIF(data->>'${safeField}', '')::numeric` : `data->>'${safeField}'`;
       switch (flt.operator) {
         case 'eq':
           where.push(`${expr} = ${nextArg(flt.value)}`);
@@ -798,8 +822,9 @@ export class PostgresStudioStore implements StudioStore {
     const orderParts = query.sorts.map((sr) => {
       const dir = sr.direction === 'desc' ? 'DESC' : 'ASC';
       if (sr.field === 'created_at') return `created_at ${dir}`;
-      const fType = fieldTypes.get(sr.field);
-      return fType === 'number' ? `NULLIF(data->>'${sr.field}', '')::numeric ${dir}` : `data->>'${sr.field}' ${dir}`;
+      const safeSort = assertSafeFieldIdent(sr.field);
+      const fType = fieldTypes.get(safeSort);
+      return fType === 'number' ? `NULLIF(data->>'${safeSort}', '')::numeric ${dir}` : `data->>'${safeSort}' ${dir}`;
     });
     const orderSql = orderParts.length > 0 ? orderParts.join(', ') : 'created_at DESC';
 

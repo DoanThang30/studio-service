@@ -6,6 +6,11 @@ import type { StudioStore } from '../../db/store.js';
 import type { EntityFieldDef, McpScope } from '../../db/types.js';
 import type { SseHub } from '../../realtime/sseHub.js';
 import type { WorkspaceService } from '../workspace/workspaceService.js';
+import {
+  blueprintToEnabledModules,
+  buildAssemblyGuide,
+  normalizeBlueprint,
+} from '../workspace/blueprint.js';
 import { validateRecordAgainstSchema } from '../sandbox/schemaValidator.js';
 
 export interface McpToolDeps {
@@ -42,12 +47,19 @@ export function registerStudioMcpTools(server: McpServer, deps: McpToolDeps) {
     async () => {
       assertScope(scopes, 'read');
       const manifest = await gatewayClient.controlPlane.getProjectManifest(projectId);
+      const ws = await store.getWorkspaceByProject(projectId);
       const schemas = await store.listEntitySchemas(projectId);
+      const blueprint = normalizeBlueprint(ws?.module_blueprint);
+      const hasCustomBlueprint = Boolean(ws?.module_blueprint && Object.keys(ws.module_blueprint).length > 0);
+      const enabledModules = hasCustomBlueprint ? blueprintToEnabledModules(blueprint) : manifest.enabledModules;
+
       return jsonResult({
         project_id: manifest.projectId,
         project_slug: manifest.projectSlug,
         project_name: manifest.projectName,
-        enabled_modules: manifest.enabledModules,
+        enabled_modules: enabledModules,
+        module_blueprint: blueprint,
+        assembly_guide: buildAssemblyGuide(blueprint),
         public_config: manifest.publicConfig,
         declared_collections: schemas.map((s) => s.collection_name),
         sandbox_crud_base_url: `${env.PUBLIC_STUDIO_URL}/api/v1/sandbox/${projectId}/collections`,
@@ -62,6 +74,73 @@ export function registerStudioMcpTools(server: McpServer, deps: McpToolDeps) {
           VITE_SANDBOX_CRUD_URL: `${env.PUBLIC_STUDIO_URL}/api/v1/sandbox/${projectId}/collections`,
           VITE_SANDBOX_TOKEN: '<injected_automatically_by_studio_preview>',
         },
+      });
+    },
+  );
+
+  // 1b. configure_project_modules (scope: write)
+  server.registerTool(
+    'configure_project_modules',
+    {
+      description:
+        'Save the user’s selected Core Platform modules and sub-options (e.g. Auth login methods: email_password, google, github, facebook; Payment providers: payos, vnpay, stripe; Notification channels; File provider; AI RAG models; Search; Geo). Call this after asking the user how they want users to log in and which services to assemble.',
+      inputSchema: z.object({
+        auth: z
+          .object({
+            enabled: z.boolean(),
+            login_methods: z.array(z.enum(['email_password', 'google', 'github', 'facebook'])).optional(),
+            include_admin_console: z.boolean().optional(),
+          })
+          .optional(),
+        payment: z
+          .object({
+            enabled: z.boolean(),
+            providers: z.array(z.enum(['payos', 'vnpay', 'stripe'])).optional(),
+            include_admin_portal: z.boolean().optional(),
+          })
+          .optional(),
+        notification: z
+          .object({
+            enabled: z.boolean(),
+            channels: z.array(z.enum(['email_resend', 'smtp', 'discord', 'telegram'])).optional(),
+            include_admin_portal: z.boolean().optional(),
+          })
+          .optional(),
+        file: z
+          .object({
+            enabled: z.boolean(),
+            provider: z.enum(['r2', 'supabase']).optional(),
+          })
+          .optional(),
+        chatbot: z
+          .object({
+            enabled: z.boolean(),
+            llm_providers: z.array(z.enum(['gemini', 'openai', 'claude'])).optional(),
+            enable_doc_upload: z.boolean().optional(),
+          })
+          .optional(),
+        search: z.object({ enabled: z.boolean() }).optional(),
+        geo: z.object({ enabled: z.boolean(), enable_shipping_fee: z.boolean().optional() }).optional(),
+      }),
+    },
+    async (args) => {
+      assertScope(scopes, 'write');
+      const manifest = await gatewayClient.controlPlane.getProjectManifest(projectId);
+      const ws = await workspaceService.ensureWorkspace(projectId, manifest.projectSlug);
+      const merged = normalizeBlueprint({
+        ...(ws.module_blueprint ?? {}),
+        ...args,
+      });
+      await store.updateWorkspaceMeta(ws.id, {
+        module_blueprint: merged as unknown as Record<string, unknown>,
+        bumpVersion: true,
+      });
+      sseHub.emit(projectId, 'workspace_updated', { reason: 'blueprint_updated' });
+      return jsonResult({
+        saved: true,
+        module_blueprint: merged,
+        enabled_modules: blueprintToEnabledModules(merged),
+        assembly_guide: buildAssemblyGuide(merged),
       });
     },
   );

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, ArrowUpRight, Check, KeyRound, Terminal, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, Terminal, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Locale } from '../i18n';
 
@@ -69,13 +69,6 @@ export function LandingPage({
   const isVi = locale === 'vi';
   const [darkIdx, setDarkIdx] = useState(1); // Highlight "Code" by default like the reference
   const [loginOpen, setLoginOpen] = useState(Boolean(authError));
-  const [loginMode, setLoginMode] = useState<'account' | 'token'>('account');
-  const [projectId, setProjectId] = useState(defaultProjectId);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [token, setToken] = useState('');
-  const [loginBusy, setLoginBusy] = useState(false);
-  const [modalError, setModalError] = useState<string | null>(authError);
 
   useEffect(() => {
     const t = setInterval(() => setDarkIdx((i) => (i + 1) % DARK_MODES.length), 4500);
@@ -85,31 +78,8 @@ export function LandingPage({
   const activeDark = DARK_MODES[darkIdx]!;
 
   const startOAuth = (provider: 'google' | 'github') => {
-    const pid = encodeURIComponent(projectId.trim() || defaultProjectId);
+    const pid = encodeURIComponent(defaultProjectId);
     window.location.href = `${apiBase}/api/v1/auth/login/${provider}?projectId=${pid}`;
-  };
-
-  const handlePasswordLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginBusy(true);
-    setModalError(null);
-    try {
-      const res = await fetch(`${apiBase}/api/v1/auth/login-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string };
-      if (!res.ok || !data.access_token) {
-        setModalError(data.error || `Login failed (${res.status})`);
-        return;
-      }
-      onTokenLogin(projectId.trim() || defaultProjectId, data.access_token);
-    } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Network error');
-    } finally {
-      setLoginBusy(false);
-    }
   };
 
   return (
@@ -601,7 +571,7 @@ export function LandingPage({
         </div>
       </footer>
 
-      {/* SWISS EDITORIAL LOGIN MODAL */}
+      {/* SWISS EDITORIAL LOGIN MODAL (Google & GitHub OAuth via Aegis Auth) */}
       <AnimatePresence>
         {loginOpen && (
           <motion.div
@@ -614,7 +584,7 @@ export function LandingPage({
               initial={{ opacity: 0, y: 16, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.97 }}
-              className="w-full max-w-md border border-neutral-200 bg-white p-6 shadow-2xl"
+              className="w-full max-w-sm border border-neutral-200 bg-white p-6 shadow-2xl"
             >
               <div className="flex items-start justify-between border-b border-neutral-200 pb-4">
                 <div>
@@ -625,7 +595,7 @@ export function LandingPage({
                     </h2>
                   </div>
                   <p className="mt-1 text-xs text-neutral-500">
-                    {isVi ? 'Xác thực qua Aegis Auth API & OAuth2' : 'Authenticated via Aegis Auth API & OAuth2'}
+                    {isVi ? 'Xác thực an toàn qua Aegis Auth OIDC' : 'Secured by Aegis Auth OIDC'}
                   </p>
                 </div>
                 <button
@@ -637,148 +607,34 @@ export function LandingPage({
                 </button>
               </div>
 
-              {(modalError || authError) && (
+              {authError && (
                 <div className="mt-4 border-l-2 border-[#E10613] bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                  {modalError || authError}
+                  {authError}
                 </div>
               )}
 
-              {/* Google / GitHub OAuth */}
-              <div className="mt-5 grid grid-cols-2 gap-2.5">
+              <div className="mt-6 space-y-3">
                 <button
                   type="button"
                   onClick={() => startOAuth('google')}
-                  className="flex items-center justify-center gap-2 border border-neutral-300 bg-white px-3 py-2.5 text-xs font-semibold text-[#0a0a0b] transition hover:border-[#0a0a0b]"
+                  className="flex w-full items-center justify-center gap-2.5 border border-neutral-300 bg-white px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#0a0a0b] transition hover:border-[#0a0a0b]"
                 >
                   <GoogleIcon />
-                  Google
+                  {isVi ? 'Tiếp tục với Google' : 'Continue with Google'}
                 </button>
                 <button
                   type="button"
                   onClick={() => startOAuth('github')}
-                  className="flex items-center justify-center gap-2 border border-neutral-300 bg-white px-3 py-2.5 text-xs font-semibold text-[#0a0a0b] transition hover:border-[#0a0a0b]"
+                  className="flex w-full items-center justify-center gap-2.5 bg-[#0a0a0b] px-4 py-3 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#E10613]"
                 >
                   <GitHubIcon />
-                  GitHub
+                  {isVi ? 'Tiếp tục với GitHub' : 'Continue with GitHub'}
                 </button>
               </div>
 
-              {/* Mode Switcher */}
-              <div className="mt-5 flex border border-neutral-200 bg-neutral-50 p-1 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginMode('account');
-                    setModalError(null);
-                  }}
-                  className={`flex-1 py-1.5 font-semibold transition ${
-                    loginMode === 'account' ? 'bg-[#0a0a0b] text-white' : 'text-neutral-500 hover:text-[#0a0a0b]'
-                  }`}
-                >
-                  {isVi ? 'Email & Mật khẩu (API)' : 'Email & Password (API)'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginMode('token');
-                    setModalError(null);
-                  }}
-                  className={`flex flex-1 items-center justify-center gap-1 py-1.5 font-semibold transition ${
-                    loginMode === 'token' ? 'bg-[#0a0a0b] text-white' : 'text-neutral-500 hover:text-[#0a0a0b]'
-                  }`}
-                >
-                  <KeyRound className="h-3 w-3" />
-                  Admin / JWT
-                </button>
-              </div>
-
-              {loginMode === 'account' ? (
-                <form onSubmit={handlePasswordLogin} className="mt-4 space-y-3">
-                  <label className="block">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-                      Project ID (UUID)
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      value={projectId}
-                      onChange={(e) => setProjectId(e.target.value)}
-                      className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 font-mono text-xs text-[#0a0a0b] focus:border-[#E10613] focus:outline-none"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Email</span>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 text-xs text-[#0a0a0b] focus:border-[#E10613] focus:outline-none"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-                      {isVi ? 'Mật khẩu' : 'Password'}
-                    </span>
-                    <input
-                      type="password"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 text-xs text-[#0a0a0b] focus:border-[#E10613] focus:outline-none"
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    disabled={loginBusy}
-                    className="w-full bg-[#E10613] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#c10510] disabled:opacity-50"
-                  >
-                    {loginBusy ? (isVi ? 'Đang đăng nhập...' : 'Signing in...') : isVi ? 'Đăng nhập' : 'Sign In'}
-                  </button>
-                </form>
-              ) : (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    onTokenLogin(projectId.trim() || defaultProjectId, token.trim());
-                  }}
-                  className="mt-4 space-y-3"
-                >
-                  <label className="block">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-                      Project ID (UUID)
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      value={projectId}
-                      onChange={(e) => setProjectId(e.target.value)}
-                      className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 font-mono text-xs text-[#0a0a0b] focus:border-[#E10613] focus:outline-none"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-                      Access Token / STUDIO_ADMIN_SECRET
-                    </span>
-                    <input
-                      type="password"
-                      required
-                      value={token}
-                      onChange={(e) => setToken(e.target.value)}
-                      placeholder="STUDIO_ADMIN_SECRET or OIDC JWT"
-                      className="mt-1 w-full border border-neutral-300 bg-white px-3 py-2 font-mono text-xs text-[#0a0a0b] focus:border-[#E10613] focus:outline-none"
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    className="w-full bg-[#0a0a0b] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#E10613]"
-                  >
-                    {isVi ? 'Mở Studio Workspace' : 'Open Studio Workspace'}
-                  </button>
-                </form>
-              )}
+              <p className="mt-5 text-center font-mono text-[10px] uppercase tracking-wider text-neutral-400">
+                OAuth 2.0 + PKCE · Zero Plaintext Credentials
+              </p>
             </motion.div>
           </motion.div>
         )}

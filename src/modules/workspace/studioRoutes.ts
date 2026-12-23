@@ -8,6 +8,12 @@ import { requireProjectOwner, type StudioAuthEnv } from '../../middleware/auth.j
 import type { SseHub } from '../../realtime/sseHub.js';
 import type { TokenService } from './tokenService.js';
 import type { WorkspaceService } from './workspaceService.js';
+import {
+  blueprintToEnabledModules,
+  buildAssemblyGuide,
+  normalizeBlueprint,
+  type ModuleBlueprint,
+} from './blueprint.js';
 
 export interface StudioRouterDeps {
   env: Env;
@@ -36,9 +42,16 @@ export function createStudioRouter(deps: StudioRouterDeps): Hono<StudioAuthEnv> 
     const previewErrors = await store.listPreviewErrors(projectId, true);
     const entitlement = await store.getOrCreateEntitlement(projectId, session.userId);
     const sandboxToken = await gatewayClient.controlPlane.issueSandboxToken(projectId);
+    const blueprint = normalizeBlueprint(workspace.module_blueprint);
+    const effectiveManifest =
+      workspace.module_blueprint && Object.keys(workspace.module_blueprint).length > 0
+        ? { ...manifest, enabledModules: blueprintToEnabledModules(blueprint) }
+        : manifest;
 
     return c.json({
-      manifest,
+      manifest: effectiveManifest,
+      blueprint,
+      assembly_guide: buildAssemblyGuide(blueprint),
       workspace,
       files,
       schemas,
@@ -60,6 +73,36 @@ export function createStudioRouter(deps: StudioRouterDeps): Hono<StudioAuthEnv> 
         api_gateway_url: env.API_GATEWAY_BASE_URL,
         sandbox_crud_url: `${env.PUBLIC_STUDIO_URL}/api/v1/sandbox/${projectId}/collections`,
       },
+    });
+  });
+
+  // GET /api/v1/projects/:projectId/blueprint — fetch saved module assembly blueprint
+  app.get('/projects/:projectId/blueprint', ownerGuard, async (c) => {
+    const projectId = c.req.param('projectId')!;
+    const ws = await workspaceService.ensureWorkspace(projectId, `project-${projectId.slice(0, 8)}`);
+    const blueprint = normalizeBlueprint(ws.module_blueprint);
+    return c.json({
+      blueprint,
+      enabled_modules: blueprintToEnabledModules(blueprint),
+      assembly_guide: buildAssemblyGuide(blueprint),
+    });
+  });
+
+  // PUT /api/v1/projects/:projectId/blueprint — save module & login method selections
+  app.put('/projects/:projectId/blueprint', ownerGuard, async (c) => {
+    const projectId = c.req.param('projectId')!;
+    const body = (await c.req.json().catch(() => ({}))) as Partial<ModuleBlueprint>;
+    const ws = await workspaceService.ensureWorkspace(projectId, `project-${projectId.slice(0, 8)}`);
+    const blueprint = normalizeBlueprint(body);
+    await store.updateWorkspaceMeta(ws.id, {
+      module_blueprint: blueprint as unknown as Record<string, unknown>,
+      bumpVersion: true,
+    });
+    sseHub.emit(projectId, 'workspace_updated', { reason: 'blueprint_updated' });
+    return c.json({
+      blueprint,
+      enabled_modules: blueprintToEnabledModules(blueprint),
+      assembly_guide: buildAssemblyGuide(blueprint),
     });
   });
 

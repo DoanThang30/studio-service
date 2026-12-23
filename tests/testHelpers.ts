@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { ApiGatewayClient, ProjectManifest } from '../src/clients/apiGatewayClient.js';
-import { verifyPaymentWebhookHmac } from '../src/clients/apiGatewayClient.js';
+import { signSandboxToken, verifyPaymentWebhookHmac } from '../src/clients/apiGatewayClient.js';
 import { MemoryCache } from '../src/cache/redis.js';
 import type { Env } from '../src/config/env.js';
 import { MemoryStudioStore } from '../src/db/store.js';
@@ -104,10 +104,7 @@ export function createFakeGatewayClient(
         };
       },
       async issueSandboxToken(projectId: string) {
-        return {
-          token: `sbx_${projectId.slice(0, 8)}_testtoken`,
-          expiresAt: new Date(Date.now() + 3600_000).toISOString(),
-        };
+        return signSandboxToken(projectId, env.TOKEN_HASH_PEPPER, 3600);
       },
       async verifyUserSession(bearerToken: string, projectId: string) {
         if (bearerToken === 'invalid-user') return null;

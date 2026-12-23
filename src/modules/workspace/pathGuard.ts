@@ -100,7 +100,9 @@ export function inspectFileContent(
   const warnings: string[] = [];
   for (const pat of SUSPICIOUS_SECRET_PATTERNS) {
     if (pat.re.test(content)) {
-      warnings.push(`Potential hardcoded secret (${pat.name}) detected in ${filePath}. Move secrets to environment variables.`);
+      throw new PathGuardError(
+        `Refusing to save hardcoded secret (${pat.name}) in ${filePath}. Use environment variables instead.`,
+      );
     }
   }
   return { sizeBytes: buf.byteLength, contentHash, warnings };

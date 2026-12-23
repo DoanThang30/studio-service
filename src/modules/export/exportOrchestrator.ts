@@ -7,6 +7,11 @@ import viDict from '../../config/i18n/vi.json' with { type: 'json' };
 import type { StudioStore } from '../../db/store.js';
 import type { ExportJob, SandboxRecord } from '../../db/types.js';
 import type { SseHub } from '../../realtime/sseHub.js';
+import {
+  blueprintToEnabledModules,
+  buildAssemblyGuide,
+  normalizeBlueprint,
+} from '../workspace/blueprint.js';
 import { generateComposeBundle } from './composeGenerator.js';
 import { CSharpDotnetGenerator } from './generators/csharpDotnet.js';
 import { GoFiberGenerator } from './generators/goFiber.js';
@@ -75,8 +80,13 @@ export class ExportOrchestrator {
     emitStatus('ASSEMBLING');
 
     try {
-      const manifest = await this.gatewayClient.controlPlane.getProjectManifest(req.projectId);
+      const rawManifest = await this.gatewayClient.controlPlane.getProjectManifest(req.projectId);
       const ws = await this.store.getWorkspaceByProject(req.projectId);
+      const blueprint = normalizeBlueprint(ws?.module_blueprint);
+      const hasCustomBlueprint = Boolean(ws?.module_blueprint && Object.keys(ws.module_blueprint).length > 0);
+      const manifest = hasCustomBlueprint
+        ? { ...rawManifest, enabledModules: blueprintToEnabledModules(blueprint) }
+        : rawManifest;
       const wsFiles = ws ? await this.store.listWorkspaceFiles(ws.id) : [];
       const schemas = await this.store.listEntitySchemas(req.projectId);
 
@@ -105,6 +115,10 @@ export class ExportOrchestrator {
       archiveFiles.push({
         path: 'frontend/.env.example',
         content: 'VITE_API_BASE_URL=http://localhost:8080/api/app\nVITE_API_GATEWAY_URL=http://localhost:8080\n',
+      });
+      archiveFiles.push({
+        path: 'frontend/src/config/modules.ts',
+        content: `// Generated from Core Studio Module Blueprint\nexport const MODULE_BLUEPRINT = ${JSON.stringify(blueprint, null, 2)} as const;\n`,
       });
       archiveFiles.push({
         path: 'frontend/src/lib/apiClient.ts',
@@ -154,9 +168,18 @@ export class ExportOrchestrator {
         path: 'README.md',
         content: `# ${manifest.projectName} — ${dict.readmeTitle}\n\n${dict.readmeIntro}\n\n## ${dict.enabledModulesHeading}\n${enabledList || '- None'}\n\n## ${dict.quickStartHeading}\n1. ${dict.stepEnv}\n2. ${dict.stepMigrate}\n3. ${dict.stepDocker}\n`,
       });
+      const assemblyGuide = buildAssemblyGuide(blueprint);
+      const consolesSection =
+        assemblyGuide.admin_consoles_after_export.length > 0
+          ? `\n## ${locale === 'vi' ? 'Cổng quản trị dịch vụ (Nhập Client ID / Secret & API Keys)' : 'Service Admin Consoles (Enter Client ID / Secret & API Keys)'}\n` +
+            assemblyGuide.admin_consoles_after_export
+              .map((c) => `- **${c.module}**: \`${c.local_url}\` — ${c.purpose}`)
+              .join('\n') +
+            '\n'
+          : '';
       archiveFiles.push({
         path: 'SETUP_CHECKLIST.md',
-        content: `# ${dict.checklistTitle}\n\n- [ ] ${dict.checklistSecrets}\n- [ ] ${dict.checklistWebhooks}\n- [ ] ${dict.checklistCors}\n`,
+        content: `# ${dict.checklistTitle}\n\n- [ ] ${dict.checklistSecrets}\n- [ ] ${dict.checklistWebhooks}\n- [ ] ${dict.checklistCors}\n${consolesSection}`,
       });
 
       // Step D: Mandatory Hard-Fail SecretScrubber over EVERY file

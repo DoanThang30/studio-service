@@ -17,6 +17,16 @@ describe('PathGuard & WorkspaceService quotas / SSE', () => {
     expect(sanitizeWorkspacePath('/src//components/Button.tsx')).toBe('/src/components/Button.tsx');
   });
 
+  it('hard-blocks saving hardcoded secrets into workspace files', async () => {
+    const { workspaceService } = createTestHarness();
+    await expect(
+      workspaceService.upsertFiles(PROJECT_ID, 'demo-shop', {
+        files: [{ path: '/src/leak.ts', content: 'export const k = "sk_live_1234567890abcdef123456";' }],
+        updatedBy: 'MCP',
+      }),
+    ).rejects.toThrow(/hardcoded secret/i);
+  });
+
   it('enforces single-file byte limit and max files per workspace', async () => {
     const { workspaceService } = createTestHarness({
       MAX_FILES_PER_WORKSPACE: 2,

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Hono } from 'hono';
 import type { CacheClient } from '../../cache/redis.js';
+import { verifySandboxToken } from '../../clients/apiGatewayClient.js';
 import type { Env } from '../../config/env.js';
 import type { StudioStore } from '../../db/store.js';
 import { parseSandboxQuery, QueryValidationError } from './queryParser.js';
@@ -10,17 +11,6 @@ export interface SandboxRouterDeps {
   env: Env;
   store: StudioStore;
   cache: CacheClient;
-}
-
-function verifySandboxAuth(token: string, projectId: string, pepper: string): boolean {
-  if (!token) return false;
-  // Accept studio-issued short-lived `sbx_<8char>_<hmac>` or verified bearer token
-  if (token.startsWith('sbx_')) {
-    return token.startsWith(`sbx_${projectId.slice(0, 8)}_`);
-  }
-  const a = Buffer.from(token);
-  const b = Buffer.from(pepper);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 /**
@@ -59,8 +49,8 @@ export function createSandboxRouter(deps: SandboxRouterDeps): Hono {
     const authHdr = c.req.header('Authorization') ?? '';
     const token = authHdr.startsWith('Bearer ') ? authHdr.slice(7).trim() : (c.req.header('X-Sandbox-Token') ?? '');
 
-    if (!verifySandboxAuth(token, projectId, env.TOKEN_HASH_PEPPER)) {
-      return c.json({ error: 'Unauthorized: invalid or missing sandbox token' }, 401);
+    if (!verifySandboxToken(token, projectId, env.TOKEN_HASH_PEPPER)) {
+      return c.json({ error: 'Unauthorized: invalid or expired sandbox token' }, 401);
     }
 
     const count = await cache.incrWithTtl(`rl:sandbox:${projectId}`, 60);

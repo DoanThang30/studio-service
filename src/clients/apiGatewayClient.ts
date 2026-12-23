@@ -7,6 +7,7 @@ export interface ModuleManifestSummary {
   enabled: boolean;
   provider?: string;
   basePath: string; // Gateway relative path, e.g. /api/payments
+  summary?: string;
   endpoints: string[];
   openapiUrl?: string;
 }
@@ -83,9 +84,48 @@ export function stripSensitiveKeys(obj: Record<string, unknown>): Record<string,
 }
 
 /**
- * Verifies X-Payment-Signature (`t=<unix>,v1=<hex_hmac_sha256>`) using constant-time comparison.
+ * Signs a short-lived, project-scoped Sandbox Token (`sbx_<proj8>_<expUnix>_<hmac32>`)
+ * using HMAC-SHA256 so forged or expired sandbox tokens cannot access Generic Sandbox CRUD.
  */
-export function verifyPaymentWebhookHmac(secret: string, header: string, rawBody: Buffer): boolean {
+export function signSandboxToken(projectId: string, pepper: string, ttlSeconds = 5400): { token: string; expiresAt: string } {
+  const expUnix = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const sig = crypto
+    .createHmac('sha256', pepper)
+    .update(`sbx:${projectId}:${expUnix}`)
+    .digest('hex')
+    .slice(0, 32);
+  return {
+    token: `sbx_${projectId.slice(0, 8)}_${expUnix}_${sig}`,
+    expiresAt: new Date(expUnix * 1000).toISOString(),
+  };
+}
+
+/**
+ * Verifies a project-scoped Sandbox Token using timing-safe HMAC comparison + expiration check.
+ */
+export function verifySandboxToken(token: string, projectId: string, pepper: string): boolean {
+  if (!token || !pepper || !token.startsWith('sbx_')) return false;
+  const parts = token.split('_');
+  if (parts.length !== 4) return false;
+  const [, projPrefix, expStr, providedSig] = parts;
+  if (projPrefix !== projectId.slice(0, 8)) return false;
+  const expUnix = Number(expStr);
+  if (!Number.isInteger(expUnix) || expUnix <= Math.floor(Date.now() / 1000)) return false;
+  const expectedSig = crypto
+    .createHmac('sha256', pepper)
+    .update(`sbx:${projectId}:${expUnix}`)
+    .digest('hex')
+    .slice(0, 32);
+  const a = Buffer.from(providedSig ?? '');
+  const b = Buffer.from(expectedSig);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Verifies X-Payment-Signature (`t=<unix>,v1=<hex_hmac_sha256>`) using constant-time comparison
+ * and enforces a ±5 minute timestamp replay window.
+ */
+export function verifyPaymentWebhookHmac(secret: string, header: string, rawBody: Buffer, maxSkewSeconds = 300): boolean {
   if (!header || !secret) return false;
   let ts = '';
   let sig = '';
@@ -95,6 +135,10 @@ export function verifyPaymentWebhookHmac(secret: string, header: string, rawBody
     if (k === 'v1') sig = v ?? '';
   }
   if (!ts || !sig) return false;
+  const tsNum = Number(ts);
+  if (!Number.isInteger(tsNum) || Math.abs(Math.floor(Date.now() / 1000) - tsNum) > maxSkewSeconds) {
+    return false;
+  }
   const expected = crypto
     .createHmac('sha256', secret)
     .update(`${ts}.`)
@@ -231,13 +275,8 @@ export class HttpApiGatewayClient implements ApiGatewayClient {
         // Gateway unreachable — fall back to studio-scoped HMAC sandbox token
       }
 
-      const exp = new Date(Date.now() + 5400 * 1000).toISOString();
-      const sig = crypto
-        .createHmac('sha256', this.env.TOKEN_HASH_PEPPER)
-        .update(`${projectId}:${exp}`)
-        .digest('hex')
-        .slice(0, 32);
-      return { token: `sbx_${projectId.slice(0, 8)}_${sig}`, expiresAt: exp, scopes: ['sandbox:read', 'sandbox:write'] };
+      const signed = signSandboxToken(projectId, this.env.TOKEN_HASH_PEPPER, 5400);
+      return { token: signed.token, expiresAt: signed.expiresAt, scopes: ['sandbox:read', 'sandbox:write'] };
     },
 
     verifyUserSession: async (bearerToken: string, projectId: string): Promise<VerifiedSession | null> => {

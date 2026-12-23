@@ -177,10 +177,18 @@ export function createOAuthRouter(deps: OAuthRouterDeps): Hono {
   // Direct API login (Email + Password) calling Aegis Auth POST /token (grant_type=password) — NO UI redirect!
   app.post('/auth/login-password', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { email?: string; password?: string };
-    const email = (body.email ?? '').trim();
+    const email = (body.email ?? '').trim().toLowerCase();
     const password = body.password ?? '';
     if (!email || !password) {
       return c.json({ error: 'Email and password are required' }, 400);
+    }
+
+    // Brute-force protection: max 15 attempts per 5 minutes per IP + email
+    const clientIp = (c.req.header('x-forwarded-for') ?? 'unknown').split(',')[0]?.trim() ?? 'unknown';
+    const rlKey = `rl:login:${crypto.createHash('sha256').update(`${clientIp}:${email}`).digest('hex').slice(0, 20)}`;
+    const attempts = await cache.incrWithTtl(rlKey, 300);
+    if (attempts > 15) {
+      return c.json({ error: 'Too many login attempts. Please wait 5 minutes and try again.' }, 429);
     }
 
     const form = new URLSearchParams({

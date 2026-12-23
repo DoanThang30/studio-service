@@ -120,9 +120,10 @@ describe('Remote MCP v2 Server (POST /mcp/:projectId)', () => {
     const bodyList = (await resList.json()) as { result: { tools: Array<{ name: string }> } };
     const toolNames = bodyList.result.tools.map((t) => t.name);
     expect(toolNames).toContain('get_project_context');
+    expect(toolNames).toContain('configure_project_modules');
     expect(toolNames).toContain('upsert_workspace_files');
     expect(toolNames).toContain('seed_sandbox_data');
-    expect(toolNames.length).toBe(10);
+    expect(toolNames.length).toBe(11);
 
     const resCall = await app.request(`/mcp/${PROJECT_A}`, {
       method: 'POST',

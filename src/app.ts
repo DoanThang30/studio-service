@@ -43,6 +43,15 @@ export function createStudioApp(deps: {
 
   const app = new Hono();
 
+  // Global HTTP Security Headers
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('X-Frame-Options', 'DENY');
+    c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  });
+
   // Sandpack preview iframes run on *.csb.app / codesandbox.io origins and authenticate via scoped `sbx_...` token
   app.use(
     '/api/v1/sandbox/*',
@@ -59,7 +68,7 @@ export function createStudioApp(deps: {
     cors({
       origin: (origin) => {
         if (!origin) return '*';
-        return deps.env.studioUiOriginList.includes(origin) ? origin : deps.env.studioUiOriginList[0] ?? '*';
+        return deps.env.studioUiOriginList.includes(origin) ? origin : '';
       },
       allowHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Sandbox-Token', 'X-Studio-Admin-Secret', 'X-Payment-Signature'],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
