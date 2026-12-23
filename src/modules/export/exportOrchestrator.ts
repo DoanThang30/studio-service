@@ -104,26 +104,37 @@ export class ExportOrchestrator {
       }
 
       // Step A: Frontend files (rewrite sandbox URLs/tokens to clean env vars)
+      // Skip /backend/* and /infra/* from workspace_files because Steps B & C regenerate them cleanly for target_backend_lang.
       const archiveFiles: GeneratedFile[] = [];
+      const addedPaths = new Set<string>();
       for (const f of wsFiles) {
+        if (f.path.startsWith('/backend/') || f.path.startsWith('/infra/')) continue;
         const cleanContent = f.content
           .replaceAll(this.env.PUBLIC_STUDIO_URL, '${import.meta.env.VITE_API_BASE_URL}')
           .replace(/\bsbx_[a-zA-Z0-9_-]{12,}\b/g, 'YOUR_SANDBOX_TOKEN');
-        const relPath = f.path.replace(/^\/+/, '');
-        archiveFiles.push({ path: `frontend/${relPath}`, content: cleanContent });
+        const stripped = f.path.replace(/^\/+/, '');
+        const targetPath = stripped.startsWith('frontend/') ? stripped : `frontend/${stripped}`;
+        archiveFiles.push({ path: targetPath, content: cleanContent });
+        addedPaths.add(targetPath);
       }
-      archiveFiles.push({
-        path: 'frontend/.env.example',
-        content: 'VITE_API_BASE_URL=http://localhost:8080/api/app\nVITE_API_GATEWAY_URL=http://localhost:8080\n',
-      });
-      archiveFiles.push({
-        path: 'frontend/src/config/modules.ts',
-        content: `// Generated from Core Studio Module Blueprint\nexport const MODULE_BLUEPRINT = ${JSON.stringify(blueprint, null, 2)} as const;\n`,
-      });
-      archiveFiles.push({
-        path: 'frontend/src/lib/apiClient.ts',
-        content: `export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/app';\nexport const API_GATEWAY_URL = import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8080';\n\nexport async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {\n  const res = await fetch(\`\${API_BASE_URL}\${path}\`, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) } });\n  if (!res.ok) throw new Error(\`HTTP \${res.status}\`);\n  return res.json() as Promise<T>;\n}\n`,
-      });
+      if (!addedPaths.has('frontend/.env.example')) {
+        archiveFiles.push({
+          path: 'frontend/.env.example',
+          content: 'VITE_API_BASE_URL=http://localhost:8080/api/app\nVITE_API_GATEWAY_URL=http://localhost:8080\n',
+        });
+      }
+      if (!addedPaths.has('frontend/src/config/modules.ts')) {
+        archiveFiles.push({
+          path: 'frontend/src/config/modules.ts',
+          content: `// Generated from Core Studio Module Blueprint\nexport const MODULE_BLUEPRINT = ${JSON.stringify(blueprint, null, 2)} as const;\n`,
+        });
+      }
+      if (!addedPaths.has('frontend/src/lib/apiClient.ts')) {
+        archiveFiles.push({
+          path: 'frontend/src/lib/apiClient.ts',
+          content: `export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/app';\nexport const API_GATEWAY_URL = import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8080';\n\nexport async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {\n  const res = await fetch(\`\${API_BASE_URL}\${path}\`, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) } });\n  if (!res.ok) throw new Error(\`HTTP \${res.status}\`);\n  return res.json() as Promise<T>;\n}\n`,
+        });
+      }
       if (!wsFiles.some((f) => f.path === '/package.json')) {
         archiveFiles.push({
           path: 'frontend/package.json',

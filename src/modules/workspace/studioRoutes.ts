@@ -101,10 +101,34 @@ export function createStudioRouter(deps: StudioRouterDeps): Hono<StudioAuthEnv> 
     });
 
     if (body.auto_scaffold !== false) {
-      const generatedFiles = scaffoldWorkspaceFromBlueprint(blueprint);
+      const schemas = await store.listEntitySchemas(projectId);
+      const generatedFiles = scaffoldWorkspaceFromBlueprint(blueprint, {
+        projectId,
+        projectSlug: ws.project_slug,
+        projectName: ws.project_slug,
+        schemas,
+      });
+
+      // Remove stale legacy root /src/* or disabled-module /backend/* /infra/* files so the FE/BE tree stays clean
+      const existing = await store.listWorkspaceFiles(ws.id);
+      const nextPaths = new Set(generatedFiles.map((f) => f.path));
+      const stalePaths = existing
+        .map((f) => f.path)
+        .filter(
+          (p) =>
+            !nextPaths.has(p) &&
+            (p === '/src/App.tsx' ||
+              p === '/src/config/modules.ts' ||
+              p.startsWith('/backend/') ||
+              p.startsWith('/infra/')),
+        );
+      if (stalePaths.length > 0) {
+        await store.deleteWorkspaceFiles(ws.id, stalePaths);
+      }
+
       await workspaceService.upsertFiles(projectId, ws.project_slug, {
         files: generatedFiles,
-        entry_file: '/src/App.tsx',
+        entry_file: '/frontend/src/App.tsx',
         updatedBy: 'SYSTEM',
       });
     } else {
