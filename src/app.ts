@@ -52,21 +52,14 @@ export function createStudioApp(deps: {
     c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   });
 
-  // Sandpack preview iframes run on *.csb.app / codesandbox.io origins and authenticate via scoped `sbx_...` token
-  app.use(
-    '/api/v1/sandbox/*',
-    cors({
-      origin: '*',
-      allowHeaders: ['Authorization', 'Content-Type', 'X-Sandbox-Token'],
-      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    }),
-  );
-
-  // Strict CORS for Studio UI management routes
+  // Unified CORS:
+  // - `/api/v1/sandbox/*` allows `*` so Sandpack preview iframes (*.csb.app / codesandbox.io) can call Sandbox CRUD with `sbx_...` token
+  // - All other `/api/*` routes enforce STUDIO_UI_ORIGINS allowlist
   app.use(
     '/api/*',
     cors({
-      origin: (origin) => {
+      origin: (origin, c) => {
+        if (c.req.path.startsWith('/api/v1/sandbox/')) return '*';
         if (!origin) return '*';
         return deps.env.studioUiOriginList.includes(origin) ? origin : '';
       },
