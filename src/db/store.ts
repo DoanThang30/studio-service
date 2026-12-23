@@ -622,7 +622,7 @@ export class MemoryStudioStore implements StudioStore {
   }
 }
 
-function toStableUuid(raw: string): string {
+export function toStableUuid(raw: string): string {
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)) {
     return raw;
   }
@@ -1115,10 +1115,11 @@ export class PostgresStudioStore implements StudioStore {
   }
 
   async createPaywallOrder(order: Omit<PaywallOrder, 'id' | 'created_at' | 'updated_at'>) {
+    const safeUserId = toStableUuid(order.user_id);
     const res = await this.pool.query<PaywallOrder>(
       `INSERT INTO ${this.t('paywall_orders')} (id, project_id, user_id, idempotency_key, gateway_payment_id, provider, amount, currency, status, checkout_url, metadata)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-      [crypto.randomUUID(), order.project_id, order.user_id, order.idempotency_key, order.gateway_payment_id, order.provider, order.amount, order.currency, order.status, order.checkout_url, JSON.stringify(order.metadata)],
+      [crypto.randomUUID(), order.project_id, safeUserId, order.idempotency_key, order.gateway_payment_id, order.provider, order.amount, order.currency, order.status, order.checkout_url, JSON.stringify(order.metadata)],
     );
     return res.rows[0];
   }
@@ -1147,10 +1148,11 @@ export class PostgresStudioStore implements StudioStore {
   }
 
   async createExportJob(job: Omit<ExportJob, 'id' | 'created_at' | 'completed_at'>) {
+    const safeRequestedBy = toStableUuid(job.requested_by);
     const res = await this.pool.query<ExportJob>(
       `INSERT INTO ${this.t('export_jobs')} (id, project_id, requested_by, target_backend_lang, doc_locale, status, file_service_id, file_count, archive_size_bytes, scrubber_report, error_message)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-      [crypto.randomUUID(), job.project_id, job.requested_by, job.target_backend_lang, job.doc_locale, job.status, job.file_service_id, job.file_count, job.archive_size_bytes, JSON.stringify(job.scrubber_report), job.error_message],
+      [crypto.randomUUID(), job.project_id, safeRequestedBy, job.target_backend_lang, job.doc_locale, job.status, job.file_service_id, job.file_count, job.archive_size_bytes, JSON.stringify(job.scrubber_report), job.error_message],
     );
     return res.rows[0];
   }

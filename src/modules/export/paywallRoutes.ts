@@ -87,16 +87,30 @@ export function createPaywallRouter(deps: PaywallRouterDeps): Hono<StudioAuthEnv
       metadata: { project_id: projectId, user_id: session.userId },
     });
 
-    const checkout = await gatewayClient.platformPayment.createCheckout({
-      orderId: order.id,
-      idempotencyKey: idemKey,
-      amount: order.amount,
-      currency: order.currency,
-      description: `Unlock Studio Export (${projectId.slice(0, 8)})`,
-      returnUrl: `${env.PUBLIC_STUDIO_URL}/projects/${projectId}?checkout=success`,
-      cancelUrl: `${env.PUBLIC_STUDIO_URL}/projects/${projectId}?checkout=cancel`,
-      callbackUrl: `${env.PUBLIC_STUDIO_URL}/api/v1/webhooks/platform-payment`,
-    });
+    let checkout;
+    try {
+      checkout = await gatewayClient.platformPayment.createCheckout({
+        orderId: order.id,
+        idempotencyKey: idemKey,
+        amount: order.amount,
+        currency: order.currency,
+        description: `Unlock Studio Export (${projectId.slice(0, 8)})`,
+        returnUrl: `${env.PUBLIC_STUDIO_URL}/projects/${projectId}?checkout=success`,
+        cancelUrl: `${env.PUBLIC_STUDIO_URL}/projects/${projectId}?checkout=cancel`,
+        callbackUrl: `${env.PUBLIC_STUDIO_URL}/api/v1/webhooks/platform-payment`,
+      });
+    } catch (err) {
+      console.error(`[studio-service] checkout gateway error for order ${order.id}:`, err);
+      await store.updatePaywallOrderStatus(order.id, 'FAILED');
+      return c.json(
+        {
+          error: 'Payment gateway unavailable or misconfigured. Please try again later.',
+          code: 'PAYMENT_GATEWAY_ERROR',
+          order_id: order.id,
+        },
+        502,
+      );
+    }
 
     await store.updatePaywallOrderStatus(order.id, 'PENDING', checkout.gatewayPaymentId, checkout.checkoutUrl);
 
