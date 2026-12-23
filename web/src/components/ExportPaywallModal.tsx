@@ -36,6 +36,7 @@ export function ExportPaywallModal({
   const [includeSeedSql, setIncludeSeedSql] = useState(true);
   const [busy, setBusy] = useState(false);
   const [waitingPayment, setWaitingPayment] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   if (!open) return null;
 
@@ -43,12 +44,15 @@ export function ExportPaywallModal({
 
   const handleCheckout = async () => {
     setBusy(true);
+    setActionError(null);
     try {
       const res = await onCheckout();
       if (res.checkout_url) {
         window.open(res.checkout_url, '_blank', 'noopener,noreferrer');
         setWaitingPayment(true);
       }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Checkout failed');
     } finally {
       setBusy(false);
     }
@@ -56,8 +60,11 @@ export function ExportPaywallModal({
 
   const handleExport = async () => {
     setBusy(true);
+    setActionError(null);
     try {
       await onExport({ target_backend_lang: targetBackend, doc_locale: docLocale, include_seed_sql: includeSeedSql });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Export failed');
     } finally {
       setBusy(false);
     }
@@ -136,6 +143,12 @@ export function ExportPaywallModal({
             />
             {t.exportModal.includeSeedSql}
           </label>
+
+          {actionError && (
+            <div className="border-l-2 border-[#E10613] bg-red-50 px-3 py-2 text-xs text-[#b0000d]">
+              {actionError}
+            </div>
+          )}
 
           {/* Locked vs Unlocked Actions */}
           {isLocked ? (

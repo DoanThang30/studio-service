@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toStableUuid } from '../src/db/store.js';
 import { createTestHarness, signWebhook } from './testHelpers.js';
 
 const PROJECT_ID = '55555555-5555-5555-5555-555555555555';
@@ -131,5 +132,37 @@ describe('Paywall Guard, Idempotent HMAC Webhook & Tenant Credential Isolation',
     expect(dlJsonRes.status).toBe(200);
     const dlJson = (await dlJsonRes.json()) as { download_url: string };
     expect(dlJson.download_url).toContain('https://files.example.test/download/');
+  });
+
+  it('normalizes non-UUID OIDC sub identifiers with toStableUuid and returns 502 (marking order FAILED) when payment gateway fails', async () => {
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const validUuid = '12345678-1234-4123-8123-123456789abc';
+    expect(toStableUuid(validUuid)).toBe(validUuid);
+
+    const oidcSub = 'Cg0xMDg0OTIzODQ5MTIzEgZnb29nbGU';
+    const converted = toStableUuid(oidcSub);
+    expect(converted).toMatch(uuidRe);
+    expect(toStableUuid(oidcSub)).toBe(converted);
+    expect(toStableUuid('other-google-sub')).not.toBe(converted);
+
+    const { app, store, gatewayClient } = createTestHarness({ PAYWALL_ENABLED: true });
+    gatewayClient.platformPayment.createCheckout = async () => {
+      throw new Error('Platform payment checkout failed: HTTP 401 unauthorized');
+    };
+
+    const res = await app.request(`/api/v1/projects/${PROJECT_ID}/checkout`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer valid-user-jwt',
+        'Idempotency-Key': 'idem-gateway-fail-001',
+      },
+    });
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as { code: string; order_id: string; error: string };
+    expect(body.code).toBe('PAYMENT_GATEWAY_ERROR');
+    expect(body.error).not.toContain('401');
+
+    const failedOrder = await store.getPaywallOrderByIdempotencyKey('idem-gateway-fail-001');
+    expect(failedOrder?.status).toBe('FAILED');
   });
 });

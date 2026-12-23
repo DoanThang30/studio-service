@@ -285,7 +285,10 @@ export class StudioApiClient {
       method: 'POST',
       headers: this.headers({ 'Idempotency-Key': idem }),
     });
-    if (!res.ok) throw new Error(`Checkout failed (${res.status})`);
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(body.error || `Checkout failed (${res.status})`);
+    }
     return res.json() as Promise<{ order_id: string; checkout_url?: string; already_unlocked?: boolean }>;
   }
 
