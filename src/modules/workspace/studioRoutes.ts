@@ -14,6 +14,7 @@ import {
   normalizeBlueprint,
   type ModuleBlueprint,
 } from './blueprint.js';
+import { scaffoldWorkspaceFromBlueprint } from './blueprintScaffolder.js';
 
 export interface StudioRouterDeps {
   env: Env;
@@ -88,21 +89,33 @@ export function createStudioRouter(deps: StudioRouterDeps): Hono<StudioAuthEnv> 
     });
   });
 
-  // PUT /api/v1/projects/:projectId/blueprint — save module & login method selections
+  // PUT /api/v1/projects/:projectId/blueprint — save module selections & auto-scaffold live Sandpack UI
   app.put('/projects/:projectId/blueprint', ownerGuard, async (c) => {
     const projectId = c.req.param('projectId')!;
-    const body = (await c.req.json().catch(() => ({}))) as Partial<ModuleBlueprint>;
+    const body = (await c.req.json().catch(() => ({}))) as Partial<ModuleBlueprint> & { auto_scaffold?: boolean };
     const ws = await workspaceService.ensureWorkspace(projectId, `project-${projectId.slice(0, 8)}`);
     const blueprint = normalizeBlueprint(body);
     await store.updateWorkspaceMeta(ws.id, {
       module_blueprint: blueprint as unknown as Record<string, unknown>,
       bumpVersion: true,
     });
-    sseHub.emit(projectId, 'workspace_updated', { reason: 'blueprint_updated' });
+
+    if (body.auto_scaffold !== false) {
+      const generatedFiles = scaffoldWorkspaceFromBlueprint(blueprint);
+      await workspaceService.upsertFiles(projectId, ws.project_slug, {
+        files: generatedFiles,
+        entry_file: '/src/App.tsx',
+        updatedBy: 'SYSTEM',
+      });
+    } else {
+      sseHub.emit(projectId, 'workspace_updated', { reason: 'blueprint_updated' });
+    }
+
     return c.json({
       blueprint,
       enabled_modules: blueprintToEnabledModules(blueprint),
       assembly_guide: buildAssemblyGuide(blueprint),
+      scaffolded: body.auto_scaffold !== false,
     });
   });
 

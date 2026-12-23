@@ -70,7 +70,17 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
           className="flex shrink-0 items-center gap-1.5 bg-[#E10613] px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#c10510] disabled:opacity-50"
         >
           {savedToast ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
-          {saving ? (isVi ? 'Đang lưu...' : 'Saving...') : savedToast ? (isVi ? 'Đã lưu' : 'Saved') : isVi ? 'Lưu cấu hình' : 'Save Blueprint'}
+          {saving
+            ? isVi
+              ? 'Đang tạo...'
+              : 'Updating...'
+            : savedToast
+              ? isVi
+                ? 'Đã tạo trên Preview'
+                : 'Preview Updated'
+              : isVi
+                ? 'Lưu & Tạo Preview'
+                : 'Save & Update Preview'}
         </button>
       </div>
 
