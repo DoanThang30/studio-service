@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StudioApiClient, type StudioStateResponse } from './api/studioApi';
+import { StudioApiClient, type StudioStateResponse, type UserProjectSummary } from './api/studioApi';
 import { ExportPaywallModal } from './components/ExportPaywallModal';
 import { FilesSchemaPanel } from './components/FilesSchemaPanel';
 import { LandingPage } from './components/LandingPage';
@@ -21,18 +21,25 @@ export function App() {
 
   if (hashToken) {
     sessionStorage.setItem('studio_auth_token', hashToken);
-    if (hashProjectId) sessionStorage.setItem('studio_project_id', hashProjectId);
+    if (hashProjectId) {
+      sessionStorage.setItem('studio_project_id', hashProjectId);
+    } else {
+      // Clear any previous account's project_id on fresh login so each user resolves their own isolated project
+      sessionStorage.removeItem('studio_project_id');
+    }
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
   } else if (hashError) {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }
 
   const initialProjectId =
-    hashProjectId ?? params.get('projectId') ?? sessionStorage.getItem('studio_project_id') ?? '00000000-0000-0000-0000-000000000001';
+    hashProjectId ?? params.get('projectId') ?? sessionStorage.getItem('studio_project_id') ?? '';
   const initialToken = hashToken ?? params.get('token') ?? sessionStorage.getItem('studio_auth_token') ?? '';
   const apiBase = import.meta.env.VITE_STUDIO_API_URL ?? '';
 
   const [projectId, setProjectId] = useState(initialProjectId);
+  const [myProjects, setMyProjects] = useState<UserProjectSummary[]>([]);
+  const [userEmail, setUserEmail] = useState('');
   const [authToken, setAuthToken] = useState(initialToken);
   const api = useMemo(() => new StudioApiClient(apiBase, authToken), [apiBase, authToken]);
 
@@ -52,20 +59,45 @@ export function App() {
 
   const handleSignOut = () => {
     sessionStorage.removeItem('studio_auth_token');
+    sessionStorage.removeItem('studio_project_id');
     setAuthToken('');
+    setProjectId('');
+    setMyProjects([]);
+    setUserEmail('');
     setStudio(null);
+    setSnippets(null);
     setError(null);
   };
 
-  const loadStudio = useCallback(async () => {
+  const loadStudio = useCallback(async (overrideProjectId?: string) => {
     if (!authToken) {
       setStudio(null);
       return;
     }
     try {
+      const mine = await api.listMyProjects();
+      setMyProjects(mine.projects);
+      setUserEmail(mine.user.email || '');
+
+      const candidateId = overrideProjectId ?? projectId;
+      const ownsCandidate = Boolean(candidateId && mine.projects.some((p) => p.project_id === candidateId));
+      const resolvedId = ownsCandidate
+        ? candidateId
+        : mine.user.is_admin && candidateId
+          ? candidateId
+          : (mine.projects[0]?.project_id ?? '');
+
+      if (!resolvedId) {
+        throw new Error('No accessible workspace found for this account');
+      }
+      if (resolvedId !== projectId) {
+        setProjectId(resolvedId);
+      }
+      sessionStorage.setItem('studio_project_id', resolvedId);
+
       const [state, snips] = await Promise.all([
-        api.getStudioState(projectId),
-        api.getMcpSnippets(projectId),
+        api.getStudioState(resolvedId),
+        api.getMcpSnippets(resolvedId),
       ]);
       setStudio(state);
       setSnippets(snips);
@@ -75,6 +107,21 @@ export function App() {
       setError(err instanceof Error ? err.message : 'Failed to load Studio');
     }
   }, [api, projectId, authToken]);
+
+  const handleSelectProject = (nextProjectId: string) => {
+    if (!nextProjectId || nextProjectId === projectId) return;
+    sessionStorage.setItem('studio_project_id', nextProjectId);
+    setStudio(null);
+    setProjectId(nextProjectId);
+  };
+
+  const handleCreateProject = async (name: string) => {
+    const created = await api.createMyProject(name);
+    sessionStorage.setItem('studio_project_id', created.project_id);
+    setStudio(null);
+    setProjectId(created.project_id);
+    await loadStudio(created.project_id);
+  };
 
   useEffect(() => {
     void loadStudio();
@@ -118,13 +165,18 @@ export function App() {
   return (
     <div className="flex h-full flex-col bg-white text-[#0a0a0b]">
       <StudioHeader
+        projectId={projectId}
         projectName={studio.manifest.projectName}
         projectSlug={studio.manifest.projectSlug}
+        projects={myProjects}
+        userEmail={userEmail}
         modules={studio.manifest.enabledModules}
         locale={locale}
         onLocaleChange={setLocale}
         targetBackend={targetBackend}
         exportUnlocked={studio.entitlement.export_unlocked}
+        onSelectProject={handleSelectProject}
+        onCreateProject={handleCreateProject}
         onOpenExport={() => setExportOpen(true)}
         onSignOut={handleSignOut}
       />

@@ -31,6 +31,7 @@ export interface VerifiedSession {
   userId: string;
   email: string;
   projectIds: string[];
+  isAdmin?: boolean;
 }
 
 export interface PlatformCheckoutRequest {
@@ -289,18 +290,20 @@ export class HttpApiGatewayClient implements ApiGatewayClient {
         return {
           userId: '00000000-0000-0000-0000-000000000001',
           email: 'studio-admin@local',
-          projectIds: projectId ? [projectId] : [],
+          projectIds: [],
+          isAdmin: true,
         };
       }
 
       // Verify OIDC access_token / id_token directly against Auth App /userinfo (cached 2 min)
+      // IMPORTANT: Never echo requested projectId into projectIds — ownership is checked in requireProjectOwner against svc_studio.workspaces.owner_user_id.
       if (this.env.AUTH_SERVICE_PUBLIC_URL) {
         const tokenHash = crypto.createHash('sha256').update(bearerToken).digest('hex').slice(0, 24);
         const cacheKey = `auth:userinfo:${tokenHash}`;
         const cached = await this.cache.get(cacheKey);
         if (cached) {
           const u = JSON.parse(cached) as { userId: string; email?: string };
-          return { userId: u.userId, email: u.email ?? '', projectIds: projectId ? [projectId] : [] };
+          return { userId: u.userId, email: u.email ?? '', projectIds: [], isAdmin: false };
         }
         try {
           const controller = new AbortController();
@@ -315,7 +318,7 @@ export class HttpApiGatewayClient implements ApiGatewayClient {
             const profile = (await uRes.json()) as { sub?: string; email?: string };
             if (profile.sub) {
               await this.cache.set(cacheKey, JSON.stringify({ userId: profile.sub, email: profile.email ?? '' }), 120);
-              return { userId: profile.sub, email: profile.email ?? '', projectIds: projectId ? [projectId] : [] };
+              return { userId: profile.sub, email: profile.email ?? '', projectIds: [], isAdmin: false };
             }
           }
         } catch {

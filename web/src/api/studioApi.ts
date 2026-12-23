@@ -1,3 +1,20 @@
+export interface UserProjectSummary {
+  project_id: string;
+  project_slug: string;
+  project_name: string;
+  version: number;
+  updated_at: string;
+}
+
+export interface MyProjectsResponse {
+  user: {
+    id: string;
+    email: string;
+    is_admin?: boolean;
+  };
+  projects: UserProjectSummary[];
+}
+
 export interface ModuleManifestSummary {
   key?: string;
   name: string;
@@ -154,6 +171,25 @@ export class StudioApiClient {
       Authorization: `Bearer ${this.authToken}`,
       ...extra,
     };
+  }
+
+  async listMyProjects(): Promise<MyProjectsResponse> {
+    const res = await fetch(`${this.baseUrl}/api/v1/my-projects`, { headers: this.headers() });
+    if (!res.ok) throw new Error(`Failed to load your projects (${res.status})`);
+    return res.json();
+  }
+
+  async createMyProject(name: string): Promise<UserProjectSummary> {
+    const res = await fetch(`${this.baseUrl}/api/v1/my-projects`, {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(body.error || `Failed to create project (${res.status})`);
+    }
+    return res.json();
   }
 
   async getStudioState(projectId: string): Promise<StudioStateResponse> {

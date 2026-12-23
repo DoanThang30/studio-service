@@ -25,6 +25,9 @@ export interface Workspace {
   id: string;
   project_id: string;
   project_slug: string;
+  project_name: string;
+  owner_user_id: string;
+  owner_email: string;
   template_type: string;
   entry_file: string;
   dependencies_json: Record<string, string>;

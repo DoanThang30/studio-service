@@ -4,8 +4,9 @@ import type { ApiGatewayClient } from '../../clients/apiGatewayClient.js';
 import type { Env } from '../../config/env.js';
 import type { StudioStore } from '../../db/store.js';
 import type { McpScope } from '../../db/types.js';
-import { requireProjectOwner, type StudioAuthEnv } from '../../middleware/auth.js';
+import { requireAuthenticatedUser, requireProjectOwner, type StudioAuthEnv } from '../../middleware/auth.js';
 import type { SseHub } from '../../realtime/sseHub.js';
+import { PathGuardError } from './pathGuard.js';
 import type { TokenService } from './tokenService.js';
 import type { WorkspaceService } from './workspaceService.js';
 import {
@@ -28,14 +29,68 @@ export interface StudioRouterDeps {
 export function createStudioRouter(deps: StudioRouterDeps): Hono<StudioAuthEnv> {
   const { env, store, gatewayClient, tokenService, workspaceService, sseHub } = deps;
   const app = new Hono<StudioAuthEnv>();
-  const ownerGuard = requireProjectOwner(gatewayClient);
+  const authGuard = requireAuthenticatedUser(gatewayClient);
+  const ownerGuard = requireProjectOwner(gatewayClient, store);
+
+  // GET /api/v1/my-projects — lists the signed-in user's isolated workspaces (auto-creates a default one on first login)
+  app.get('/my-projects', authGuard, async (c) => {
+    const session = c.get('session');
+    const workspaces = await workspaceService.getOrCreateDefaultWorkspacesForUser(session.userId, session.email);
+    return c.json({
+      user: {
+        id: session.userId,
+        email: session.email,
+        is_admin: Boolean(session.isAdmin),
+      },
+      projects: workspaces.map((w) => ({
+        project_id: w.project_id,
+        project_slug: w.project_slug,
+        project_name: w.project_name || w.project_slug,
+        version: w.version,
+        updated_at: w.updated_at,
+      })),
+    });
+  });
+
+  // POST /api/v1/my-projects — creates a new isolated workspace owned by the signed-in user
+  app.post('/my-projects', authGuard, async (c) => {
+    const session = c.get('session');
+    const body = (await c.req.json().catch(() => ({}))) as { name?: string };
+    try {
+      const created = await workspaceService.createProjectForUser(
+        session.userId,
+        session.email,
+        typeof body.name === 'string' ? body.name : '',
+      );
+      return c.json(
+        {
+          project_id: created.project_id,
+          project_slug: created.project_slug,
+          project_name: created.project_name || created.project_slug,
+          version: created.version,
+          updated_at: created.updated_at,
+        },
+        201,
+      );
+    } catch (err) {
+      if (err instanceof PathGuardError) {
+        const status = err.message.includes('Maximum projects') ? 429 : 400;
+        return c.json({ error: err.message }, status);
+      }
+      throw err;
+    }
+  });
 
   // GET /api/v1/projects/:projectId/studio — full workspace state + fresh short-lived Sandbox Token
   app.get('/projects/:projectId/studio', ownerGuard, async (c) => {
     const projectId = c.req.param('projectId')!;
     const session = c.get('session');
     const manifest = await gatewayClient.controlPlane.getProjectManifest(projectId);
-    const workspace = await workspaceService.ensureWorkspace(projectId, manifest.projectSlug);
+    const workspace = await workspaceService.ensureWorkspace(projectId, manifest.projectSlug, {
+      userId: session.userId,
+      email: session.email,
+      projectName: manifest.projectName,
+    });
     const files = await store.listWorkspaceFiles(workspace.id);
     const schemas = await store.listEntitySchemas(projectId);
     const recordCounts = await store.countSandboxRecordsByCollection(projectId);
@@ -44,10 +99,16 @@ export function createStudioRouter(deps: StudioRouterDeps): Hono<StudioAuthEnv> 
     const entitlement = await store.getOrCreateEntitlement(projectId, session.userId);
     const sandboxToken = await gatewayClient.controlPlane.issueSandboxToken(projectId);
     const blueprint = normalizeBlueprint(workspace.module_blueprint);
+    const isGenericFallbackName = manifest.projectName.startsWith('Studio Project (');
+    const resolvedManifest = {
+      ...manifest,
+      projectName: isGenericFallbackName && workspace.project_name ? workspace.project_name : manifest.projectName,
+      projectSlug: isGenericFallbackName && workspace.project_slug ? workspace.project_slug : manifest.projectSlug,
+    };
     const effectiveManifest =
       workspace.module_blueprint && Object.keys(workspace.module_blueprint).length > 0
-        ? { ...manifest, enabledModules: blueprintToEnabledModules(blueprint) }
-        : manifest;
+        ? { ...resolvedManifest, enabledModules: blueprintToEnabledModules(blueprint) }
+        : resolvedManifest;
 
     return c.json({
       manifest: effectiveManifest,
@@ -80,7 +141,11 @@ export function createStudioRouter(deps: StudioRouterDeps): Hono<StudioAuthEnv> 
   // GET /api/v1/projects/:projectId/blueprint — fetch saved module assembly blueprint
   app.get('/projects/:projectId/blueprint', ownerGuard, async (c) => {
     const projectId = c.req.param('projectId')!;
-    const ws = await workspaceService.ensureWorkspace(projectId, `project-${projectId.slice(0, 8)}`);
+    const session = c.get('session');
+    const ws = await workspaceService.ensureWorkspace(projectId, `project-${projectId.slice(0, 8)}`, {
+      userId: session.userId,
+      email: session.email,
+    });
     const blueprint = normalizeBlueprint(ws.module_blueprint);
     return c.json({
       blueprint,
@@ -92,8 +157,12 @@ export function createStudioRouter(deps: StudioRouterDeps): Hono<StudioAuthEnv> 
   // PUT /api/v1/projects/:projectId/blueprint — save module selections & auto-scaffold live Sandpack UI
   app.put('/projects/:projectId/blueprint', ownerGuard, async (c) => {
     const projectId = c.req.param('projectId')!;
+    const session = c.get('session');
     const body = (await c.req.json().catch(() => ({}))) as Partial<ModuleBlueprint> & { auto_scaffold?: boolean };
-    const ws = await workspaceService.ensureWorkspace(projectId, `project-${projectId.slice(0, 8)}`);
+    const ws = await workspaceService.ensureWorkspace(projectId, `project-${projectId.slice(0, 8)}`, {
+      userId: session.userId,
+      email: session.email,
+    });
     const blueprint = normalizeBlueprint(body);
     await store.updateWorkspaceMeta(ws.id, {
       module_blueprint: blueprint as unknown as Record<string, unknown>,

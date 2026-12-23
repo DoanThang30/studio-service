@@ -16,16 +16,31 @@ import type {
 } from './types.js';
 import type { ParsedSandboxQuery } from '../modules/sandbox/queryParser.js';
 
+export interface WorkspaceOwnerInput {
+  userId?: string;
+  email?: string;
+  projectName?: string;
+}
+
 export interface StudioStore {
   ping(): Promise<void>;
   close(): Promise<void>;
 
   // Workspaces & Files
-  getOrCreateWorkspace(projectId: string, projectSlug: string, ttlHours: number): Promise<Workspace>;
+  getOrCreateWorkspace(projectId: string, projectSlug: string, ttlHours: number, owner?: WorkspaceOwnerInput): Promise<Workspace>;
   getWorkspaceByProject(projectId: string): Promise<Workspace | null>;
+  listWorkspacesByOwner(ownerUserId: string): Promise<Workspace[]>;
+  createUserWorkspace(input: {
+    ownerUserId: string;
+    ownerEmail: string;
+    projectName: string;
+    projectSlug: string;
+    ttlHours: number;
+  }): Promise<Workspace>;
   updateWorkspaceMeta(
     workspaceId: string,
     patch: {
+      project_name?: string;
       dependencies_json?: Record<string, string>;
       module_blueprint?: Record<string, unknown>;
       entry_file?: string;
@@ -104,15 +119,26 @@ export class MemoryStudioStore implements StudioStore {
   async ping() {}
   async close() {}
 
-  async getOrCreateWorkspace(projectId: string, projectSlug: string, ttlHours: number): Promise<Workspace> {
+  async getOrCreateWorkspace(
+    projectId: string,
+    projectSlug: string,
+    ttlHours: number,
+    owner?: WorkspaceOwnerInput,
+  ): Promise<Workspace> {
     const existing = this.workspaces.get(projectId);
-    if (existing) return { ...existing };
+    if (existing) {
+      existing.last_activity_at = new Date().toISOString();
+      return { ...existing };
+    }
     const now = new Date();
     const exp = new Date(now.getTime() + ttlHours * 3600 * 1000);
     const ws: Workspace = {
       id: crypto.randomUUID(),
       project_id: projectId,
       project_slug: projectSlug,
+      project_name: owner?.projectName ?? '',
+      owner_user_id: owner?.userId ?? '',
+      owner_email: owner?.email ?? '',
       template_type: 'react-vite-tailwind',
       entry_file: '/src/App.tsx',
       dependencies_json: { react: '^18.3.1', 'react-dom': '^18.3.1' },
@@ -132,9 +158,49 @@ export class MemoryStudioStore implements StudioStore {
     return ws ? { ...ws } : null;
   }
 
+  async listWorkspacesByOwner(ownerUserId: string): Promise<Workspace[]> {
+    if (!ownerUserId) return [];
+    return [...this.workspaces.values()]
+      .filter((w) => w.owner_user_id === ownerUserId)
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .map((w) => ({ ...w }));
+  }
+
+  async createUserWorkspace(input: {
+    ownerUserId: string;
+    ownerEmail: string;
+    projectName: string;
+    projectSlug: string;
+    ttlHours: number;
+  }): Promise<Workspace> {
+    const now = new Date();
+    const exp = new Date(now.getTime() + input.ttlHours * 3600 * 1000);
+    const projectId = crypto.randomUUID();
+    const ws: Workspace = {
+      id: crypto.randomUUID(),
+      project_id: projectId,
+      project_slug: input.projectSlug,
+      project_name: input.projectName,
+      owner_user_id: input.ownerUserId,
+      owner_email: input.ownerEmail,
+      template_type: 'react-vite-tailwind',
+      entry_file: '/src/App.tsx',
+      dependencies_json: { react: '^18.3.1', 'react-dom': '^18.3.1' },
+      version: 1,
+      sandbox_status: 'ACTIVE',
+      last_activity_at: now.toISOString(),
+      expires_at: exp.toISOString(),
+      created_at: now.toISOString(),
+      updated_at: now.toISOString(),
+    };
+    this.workspaces.set(projectId, ws);
+    return { ...ws };
+  }
+
   async updateWorkspaceMeta(
     workspaceId: string,
     patch: {
+      project_name?: string;
       dependencies_json?: Record<string, string>;
       module_blueprint?: Record<string, unknown>;
       entry_file?: string;
@@ -145,6 +211,7 @@ export class MemoryStudioStore implements StudioStore {
     const ws = [...this.workspaces.values()].find((w) => w.id === workspaceId);
     if (!ws) throw new Error('workspace not found');
     const now = new Date();
+    if (patch.project_name !== undefined) ws.project_name = patch.project_name;
     if (patch.dependencies_json) ws.dependencies_json = { ...ws.dependencies_json, ...patch.dependencies_json };
     if (patch.module_blueprint) ws.module_blueprint = patch.module_blueprint;
     if (patch.entry_file) ws.entry_file = patch.entry_file;
@@ -601,13 +668,26 @@ export class PostgresStudioStore implements StudioStore {
     await this.pool.end();
   }
 
-  async getOrCreateWorkspace(projectId: string, projectSlug: string, ttlHours: number): Promise<Workspace> {
+  async getOrCreateWorkspace(
+    projectId: string,
+    projectSlug: string,
+    ttlHours: number,
+    owner?: WorkspaceOwnerInput,
+  ): Promise<Workspace> {
     const res = await this.pool.query<Workspace>(
-      `INSERT INTO ${this.t('workspaces')} (id, project_id, project_slug, expires_at)
-       VALUES ($1, $2, $3, NOW() + ($4 || ' hours')::interval)
+      `INSERT INTO ${this.t('workspaces')} (id, project_id, project_slug, project_name, owner_user_id, owner_email, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW() + ($7 || ' hours')::interval)
        ON CONFLICT (project_id) DO UPDATE SET last_activity_at = NOW()
        RETURNING *`,
-      [crypto.randomUUID(), projectId, projectSlug, String(ttlHours)],
+      [
+        crypto.randomUUID(),
+        projectId,
+        projectSlug,
+        owner?.projectName ?? '',
+        owner?.userId ?? '',
+        owner?.email ?? '',
+        String(ttlHours),
+      ],
     );
     return res.rows[0];
   }
@@ -617,9 +697,43 @@ export class PostgresStudioStore implements StudioStore {
     return res.rows[0] ?? null;
   }
 
+  async listWorkspacesByOwner(ownerUserId: string): Promise<Workspace[]> {
+    if (!ownerUserId) return [];
+    const res = await this.pool.query<Workspace>(
+      `SELECT * FROM ${this.t('workspaces')} WHERE owner_user_id = $1 ORDER BY updated_at DESC`,
+      [ownerUserId],
+    );
+    return res.rows;
+  }
+
+  async createUserWorkspace(input: {
+    ownerUserId: string;
+    ownerEmail: string;
+    projectName: string;
+    projectSlug: string;
+    ttlHours: number;
+  }): Promise<Workspace> {
+    const res = await this.pool.query<Workspace>(
+      `INSERT INTO ${this.t('workspaces')} (id, project_id, project_slug, project_name, owner_user_id, owner_email, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW() + ($7 || ' hours')::interval)
+       RETURNING *`,
+      [
+        crypto.randomUUID(),
+        crypto.randomUUID(),
+        input.projectSlug,
+        input.projectName,
+        input.ownerUserId,
+        input.ownerEmail,
+        String(input.ttlHours),
+      ],
+    );
+    return res.rows[0];
+  }
+
   async updateWorkspaceMeta(
     workspaceId: string,
     patch: {
+      project_name?: string;
       dependencies_json?: Record<string, string>;
       module_blueprint?: Record<string, unknown>;
       entry_file?: string;
@@ -634,15 +748,17 @@ export class PostgresStudioStore implements StudioStore {
            version = CASE WHEN $3 THEN version + 1 ELSE version END,
            expires_at = CASE WHEN $4::text IS NOT NULL THEN NOW() + ($4 || ' hours')::interval ELSE expires_at END,
            module_blueprint = CASE WHEN $5::jsonb IS NOT NULL THEN $5::jsonb ELSE module_blueprint END,
+           project_name = COALESCE($6, project_name),
            last_activity_at = NOW(),
            updated_at = NOW()
-       WHERE id = $6 RETURNING *`,
+       WHERE id = $7 RETURNING *`,
       [
         patch.dependencies_json ? JSON.stringify(patch.dependencies_json) : null,
         patch.entry_file ?? null,
         Boolean(patch.bumpVersion),
         patch.ttlHours ? String(patch.ttlHours) : null,
         patch.module_blueprint ? JSON.stringify(patch.module_blueprint) : null,
+        patch.project_name ?? null,
         workspaceId,
       ],
     );

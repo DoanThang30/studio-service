@@ -29,7 +29,7 @@ const ALLOWED_ORDER_TRANSITIONS: Record<PaywallOrder['status'], Set<PaywallOrder
 export function createPaywallRouter(deps: PaywallRouterDeps): Hono<StudioAuthEnv> {
   const { env, store, cache, gatewayClient, sseHub, orchestrator } = deps;
   const app = new Hono<StudioAuthEnv>();
-  const ownerGuard = requireProjectOwner(gatewayClient);
+  const ownerGuard = requireProjectOwner(gatewayClient, store);
 
   // 1. GET entitlement
   app.get('/projects/:projectId/entitlement', ownerGuard, async (c) => {

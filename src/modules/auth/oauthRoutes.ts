@@ -81,7 +81,7 @@ export function createOAuthRouter(deps: OAuthRouterDeps): Hono {
       return c.json({ error: `Unsupported OAuth provider '${provider}'. Expected 'google' or 'github'.` }, 400);
     }
 
-    const projectId = (c.req.query('projectId') ?? '00000000-0000-0000-0000-000000000001').trim();
+    const projectId = (c.req.query('projectId') ?? '').trim();
     const codeVerifier = base64Url(crypto.randomBytes(32));
     const codeChallenge = base64Url(crypto.createHash('sha256').update(codeVerifier).digest());
 
@@ -159,12 +159,16 @@ export function createOAuthRouter(deps: OAuthRouterDeps): Hono {
         return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
       }
 
-      // Pass token in URL hash fragment so it is never sent to server/proxy logs
-      const hash = new URLSearchParams({
+      // Pass token in URL hash fragment so it is never sent to server/proxy logs.
+      // Only include project_id if explicitly requested; otherwise Studio loads/creates the user's own workspace.
+      const hashEntries: Record<string, string> = {
         auth_token: token,
-        project_id: saved.projectId,
         auth_provider: saved.provider,
-      }).toString();
+      };
+      if (saved.projectId) {
+        hashEntries.project_id = saved.projectId;
+      }
+      const hash = new URLSearchParams(hashEntries).toString();
       return c.redirect(`${env.PUBLIC_STUDIO_URL}/#${hash}`, 302);
     } catch (err) {
       const hash = new URLSearchParams({

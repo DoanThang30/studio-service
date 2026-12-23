@@ -78,8 +78,8 @@ export function LandingPage({
   const activeDark = DARK_MODES[darkIdx]!;
 
   const startOAuth = (provider: 'google' | 'github') => {
-    const pid = encodeURIComponent(defaultProjectId);
-    window.location.href = `${apiBase}/api/v1/auth/login/${provider}?projectId=${pid}`;
+    const query = defaultProjectId ? `?projectId=${encodeURIComponent(defaultProjectId)}` : '';
+    window.location.href = `${apiBase}/api/v1/auth/login/${provider}${query}`;
   };
 
   return (

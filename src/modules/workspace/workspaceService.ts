@@ -1,9 +1,22 @@
+import crypto from 'node:crypto';
 import type { Env } from '../../config/env.js';
-import type { StudioStore } from '../../db/store.js';
-import type { EntitySchema } from '../../db/types.js';
+import type { StudioStore, WorkspaceOwnerInput } from '../../db/store.js';
+import type { EntitySchema, Workspace } from '../../db/types.js';
 import type { SseHub } from '../../realtime/sseHub.js';
 import { inspectFileContent, PathGuardError, sanitizeWorkspacePath } from './pathGuard.js';
 import { validateEntitySchemaInput } from '../sandbox/schemaValidator.js';
+
+const MAX_PROJECTS_PER_USER = 20;
+
+function slugifyProjectName(input: string): string {
+  const base = input
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  const suffix = crypto.randomBytes(2).toString('hex');
+  return `${base || 'project'}-${suffix}`;
+}
 
 export class WorkspaceService {
   constructor(
@@ -12,8 +25,42 @@ export class WorkspaceService {
     private readonly env: Env,
   ) {}
 
-  async ensureWorkspace(projectId: string, projectSlug = 'project') {
-    return this.store.getOrCreateWorkspace(projectId, projectSlug, this.env.SANDBOX_TTL_HOURS);
+  async ensureWorkspace(projectId: string, projectSlug = 'project', owner?: WorkspaceOwnerInput) {
+    return this.store.getOrCreateWorkspace(projectId, projectSlug, this.env.SANDBOX_TTL_HOURS, owner);
+  }
+
+  async getOrCreateDefaultWorkspacesForUser(userId: string, email: string): Promise<Workspace[]> {
+    const existing = await this.store.listWorkspacesByOwner(userId);
+    if (existing.length > 0) return existing;
+
+    const emailPrefix = (email.split('@')[0] ?? '').replace(/[^a-zA-Z0-9 _-]/g, '').trim();
+    const defaultName = emailPrefix ? `${emailPrefix}'s Project` : 'My Studio Project';
+    const created = await this.store.createUserWorkspace({
+      ownerUserId: userId,
+      ownerEmail: email,
+      projectName: defaultName.slice(0, 60),
+      projectSlug: slugifyProjectName(emailPrefix || 'workspace'),
+      ttlHours: this.env.SANDBOX_TTL_HOURS,
+    });
+    return [created];
+  }
+
+  async createProjectForUser(userId: string, email: string, rawName: string): Promise<Workspace> {
+    const name = rawName.trim();
+    if (!name || name.length > 60) {
+      throw new PathGuardError('Project name must be between 1 and 60 characters');
+    }
+    const existing = await this.store.listWorkspacesByOwner(userId);
+    if (existing.length >= MAX_PROJECTS_PER_USER) {
+      throw new PathGuardError(`Maximum projects per user (${MAX_PROJECTS_PER_USER}) exceeded`);
+    }
+    return this.store.createUserWorkspace({
+      ownerUserId: userId,
+      ownerEmail: email,
+      projectName: name,
+      projectSlug: slugifyProjectName(name),
+      ttlHours: this.env.SANDBOX_TTL_HOURS,
+    });
   }
 
   async upsertFiles(
