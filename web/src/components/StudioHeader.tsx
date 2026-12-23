@@ -17,11 +17,8 @@ interface Props {
 
 export function StudioHeader({
   projectName,
-  projectSlug,
-  modules,
   locale,
   onLocaleChange,
-  targetBackend,
   exportUnlocked,
   onOpenExport,
   onSignOut,
@@ -29,36 +26,15 @@ export function StudioHeader({
   const t = getDict(locale);
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-white px-5 py-3">
-      <div className="flex items-center gap-3.5">
+    <header className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-white px-5 py-3">
+      <div className="flex items-center gap-3">
         <div className="flex h-7 w-7 items-center justify-center bg-[#E10613] text-xs font-black text-white">
           C
         </div>
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-sm font-bold tracking-tight text-[#0a0a0b]">{projectName}</h1>
-            <span className="border border-neutral-200 bg-neutral-50 px-1.5 py-0.5 font-mono text-[11px] text-neutral-500">
-              {projectSlug}
-            </span>
-          </div>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {modules.map((m) => (
-              <span
-                key={m.key ?? m.name}
-                className="border border-neutral-200 bg-neutral-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-neutral-700"
-              >
-                {m.name}
-              </span>
-            ))}
-          </div>
-        </div>
+        <h1 className="text-sm font-bold tracking-tight text-[#0a0a0b]">{projectName}</h1>
       </div>
 
       <div className="flex items-center gap-2">
-        <span className="hidden border border-neutral-200 bg-neutral-50 px-2.5 py-1 font-mono text-[11px] font-medium text-neutral-600 sm:inline-block">
-          {targetBackend}
-        </span>
-
         <div className="flex border border-neutral-200 text-[11px] font-semibold">
           <button
             type="button"

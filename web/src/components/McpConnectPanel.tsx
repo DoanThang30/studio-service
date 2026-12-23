@@ -59,10 +59,6 @@ export function McpConnectPanel({ locale, tokens, modules, blueprint, snippets, 
   return (
     <div className="space-y-5 p-5 text-sm">
       <div>
-        <div className="mb-1 flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest text-[#E10613]">
-          <span className="h-1.5 w-1.5 bg-[#E10613]" />
-          MCP 2026-07-28
-        </div>
         <h2 className="text-base font-bold tracking-tight text-[#0a0a0b]">{t.mcp.title}</h2>
         <p className="mt-0.5 text-xs text-neutral-500">{t.mcp.subtitle}</p>
       </div>

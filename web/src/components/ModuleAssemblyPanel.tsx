@@ -1,4 +1,4 @@
-import { Check, Layers, Save, ShieldCheck } from 'lucide-react';
+import { Check, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ModuleBlueprint } from '../api/studioApi';
 import type { Locale } from '../i18n';
@@ -17,7 +17,7 @@ function toggleItem<T extends string>(list: T[], item: T): T[] {
   return [...list, item];
 }
 
-export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }: Props) {
+export function ModuleAssemblyPanel({ locale, blueprint, onSave }: Props) {
   const isVi = locale === 'vi';
   const [draft, setDraft] = useState<ModuleBlueprint>(blueprint);
   const [saving, setSaving] = useState(false);
@@ -39,7 +39,7 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
   };
 
   const chip = (active: boolean) =>
-    `px-2.5 py-1 text-[11px] font-semibold border transition cursor-pointer ${
+    `px-2.5 py-1 text-xs font-medium border transition cursor-pointer ${
       active
         ? 'border-[#0a0a0b] bg-[#0a0a0b] text-white'
         : 'border-neutral-300 bg-white text-neutral-600 hover:border-[#0a0a0b] hover:text-[#0a0a0b]'
@@ -47,19 +47,13 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
 
   return (
     <div className="space-y-4 p-5 text-sm">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <div className="mb-1 flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest text-[#E10613]">
-            <span className="h-1.5 w-1.5 bg-[#E10613]" />
-            {isVi ? 'LẮP RÁP FULL-STACK MODULES' : 'FULL-STACK MODULE ASSEMBLY'}
-          </div>
           <h2 className="text-base font-bold tracking-tight text-[#0a0a0b]">
-            {isVi ? 'Chọn Services & Phương thức Login' : 'Configure Services & Login Methods'}
+            {isVi ? 'Tính năng ứng dụng' : 'App Modules'}
           </h2>
           <p className="mt-0.5 text-xs text-neutral-500">
-            {isVi
-              ? 'AI Agent sẽ đọc cấu hình này qua MCP để dựng đúng giao diện FE + BE, và gói Export .zip sẽ kèm sẵn Admin Console của từng service để bạn nhập Client ID / Secret.'
-              : 'AI Agents read this blueprint over MCP to assemble matching FE + BE screens, and your exported .zip bundles each service Admin Console to enter your own Client IDs & Secrets.'}
+            {isVi ? 'Chọn các tính năng muốn bật cho ứng dụng của bạn.' : 'Select the features you want in your app.'}
           </p>
         </div>
 
@@ -67,34 +61,30 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
           type="button"
           disabled={saving}
           onClick={handleSave}
-          className="flex shrink-0 items-center gap-1.5 bg-[#E10613] px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#c10510] disabled:opacity-50"
+          className="flex shrink-0 items-center gap-1.5 bg-[#E10613] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#c10510] disabled:opacity-50"
         >
           {savedToast ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
           {saving
             ? isVi
-              ? 'Đang tạo...'
+              ? 'Đang cập nhật...'
               : 'Updating...'
             : savedToast
               ? isVi
-                ? 'Đã tạo trên Preview'
-                : 'Preview Updated'
+                ? 'Đã cập nhật'
+                : 'Updated'
               : isVi
-                ? 'Lưu & Tạo Preview'
-                : 'Save & Update Preview'}
+                ? 'Lưu & Cập nhật'
+                : 'Save & Update'}
         </button>
       </div>
 
-      {/* 1. AUTH MODULE */}
+      {/* 01 · Authentication */}
       <div className="border border-neutral-200 bg-white p-4">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[#0a0a0b]">
-              01 · Auth Service (Aegis Auth OIDC)
-            </div>
-            <div className="text-[11px] text-neutral-500">
-              {isVi
-                ? 'Chọn các nút đăng nhập muốn hiển thị trên web. Khi Export kèm sẵn Aegis Console nhập Client ID / Secret.'
-                : 'Select login buttons to render on your app. Export bundles Aegis Auth Console for Client ID / Secret setup.'}
+            <div className="text-xs font-bold text-[#0a0a0b]">01 · {isVi ? 'Đăng nhập & Tài khoản' : 'Authentication'}</div>
+            <div className="text-xs text-neutral-500">
+              {isVi ? 'Chọn các phương thức đăng nhập hiển thị trên ứng dụng.' : 'Choose sign-in methods for your users.'}
             </div>
           </div>
           <input
@@ -109,8 +99,8 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
             {(
               [
                 ['email_password', 'Email & Password'],
-                ['google', 'Google OAuth'],
-                ['github', 'GitHub OAuth'],
+                ['google', 'Google'],
+                ['github', 'GitHub'],
                 ['facebook', 'Facebook'],
               ] as const
             ).map(([key, label]) => (
@@ -132,17 +122,13 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
         )}
       </div>
 
-      {/* 2. PAYMENT MODULE */}
+      {/* 02 · Payments */}
       <div className="border border-neutral-200 bg-white p-4">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[#0a0a0b]">
-              02 · Payment Gateway Wrapper
-            </div>
-            <div className="text-[11px] text-neutral-500">
-              {isVi
-                ? 'Chọn cổng thanh toán. Export kèm trang Admin nhập Key & theo dõi giao dịch.'
-                : 'Select payment providers. Export includes Admin Portal for provider keys & transactions.'}
+            <div className="text-xs font-bold text-[#0a0a0b]">02 · {isVi ? 'Thanh toán' : 'Payments'}</div>
+            <div className="text-xs text-neutral-500">
+              {isVi ? 'Chọn cổng thanh toán cho đơn hàng.' : 'Select checkout payment providers.'}
             </div>
           </div>
           <input
@@ -173,15 +159,13 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
         )}
       </div>
 
-      {/* 3. NOTIFICATION MODULE */}
+      {/* 03 · Notifications */}
       <div className="border border-neutral-200 bg-white p-4">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[#0a0a0b]">
-              03 · Notification Service
-            </div>
-            <div className="text-[11px] text-neutral-500">
-              {isVi ? 'Email OTP, thông báo đơn hàng qua Discord / Telegram.' : 'Transactional Email, Discord & Telegram alerts.'}
+            <div className="text-xs font-bold text-[#0a0a0b]">03 · {isVi ? 'Thông báo' : 'Notifications'}</div>
+            <div className="text-xs text-neutral-500">
+              {isVi ? 'Gửi email OTP và thông báo đơn hàng tự động.' : 'Send transactional emails and instant alerts.'}
             </div>
           </div>
           <input
@@ -195,10 +179,10 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
           <div className="mt-3 flex flex-wrap gap-1.5 border-t border-neutral-100 pt-3">
             {(
               [
-                ['email_resend', 'Resend Email'],
-                ['smtp', 'SMTP Fallback'],
-                ['discord', 'Discord Webhook'],
-                ['telegram', 'Telegram Bot'],
+                ['email_resend', 'Email'],
+                ['smtp', 'Custom SMTP'],
+                ['discord', 'Discord'],
+                ['telegram', 'Telegram'],
               ] as const
             ).map(([k, label]) => (
               <button
@@ -219,11 +203,11 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
         )}
       </div>
 
-      {/* 4. FILE + AI RAG + SEARCH + GEO */}
+      {/* 04 – 07 Grid */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="border border-neutral-200 bg-white p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase text-[#0a0a0b]">04 · File Storage</span>
+            <span className="text-xs font-bold text-[#0a0a0b]">04 · {isVi ? 'Lưu trữ tệp' : 'File Storage'}</span>
             <input
               type="checkbox"
               checked={draft.file.enabled}
@@ -240,7 +224,7 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
                   onClick={() => setDraft({ ...draft, file: { ...draft.file, provider: fp } })}
                   className={chip(draft.file.provider === fp)}
                 >
-                  {fp === 'r2' ? 'Cloudflare R2' : 'Supabase'}
+                  {fp === 'r2' ? 'Cloud Storage' : 'Built-in Storage'}
                 </button>
               ))}
             </div>
@@ -249,7 +233,7 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
 
         <div className="border border-neutral-200 bg-white p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase text-[#0a0a0b]">05 · AI RAG Chatbot</span>
+            <span className="text-xs font-bold text-[#0a0a0b]">05 · {isVi ? 'Trợ lý AI' : 'AI Assistant'}</span>
             <input
               type="checkbox"
               checked={draft.chatbot.enabled}
@@ -280,8 +264,8 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
 
         <div className="flex items-center justify-between border border-neutral-200 bg-white p-3.5">
           <div>
-            <div className="text-xs font-bold uppercase text-[#0a0a0b]">06 · Unified Search</div>
-            <div className="text-[11px] text-neutral-500">Meilisearch + Postgres fallback</div>
+            <div className="text-xs font-bold text-[#0a0a0b]">06 · {isVi ? 'Tìm kiếm thông minh' : 'Smart Search'}</div>
+            <div className="text-[11px] text-neutral-500">{isVi ? 'Tìm nhanh & lọc nhiều điều kiện' : 'Instant search & filters'}</div>
           </div>
           <input
             type="checkbox"
@@ -293,8 +277,8 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
 
         <div className="flex items-center justify-between border border-neutral-200 bg-white p-3.5">
           <div>
-            <div className="text-xs font-bold uppercase text-[#0a0a0b]">07 · Geo & Shipping</div>
-            <div className="text-[11px] text-neutral-500">OSRM Routing + Fee Calculator</div>
+            <div className="text-xs font-bold text-[#0a0a0b]">07 · {isVi ? 'Giao hàng & Phí ship' : 'Delivery & Shipping'}</div>
+            <div className="text-[11px] text-neutral-500">{isVi ? 'Tính khoảng cách & phí vận chuyển' : 'Distance & fee calculator'}</div>
           </div>
           <input
             type="checkbox"
@@ -304,26 +288,6 @@ export function ModuleAssemblyPanel({ locale, blueprint, adminConsoles, onSave }
           />
         </div>
       </div>
-
-      {/* Bundled Service Admin Consoles Preview */}
-      {adminConsoles.length > 0 && (
-        <div className="border-l-2 border-[#E10613] bg-neutral-50 p-3.5">
-          <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#0a0a0b]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#E10613]" />
-            {isVi ? 'Admin Consoles đi kèm khi Export .zip' : 'Bundled Service Admin Consoles on Export'}
-          </div>
-          <ul className="mt-2 space-y-1.5 text-xs text-neutral-600">
-            {adminConsoles.map((c) => (
-              <li key={c.module} className="flex items-start gap-1.5">
-                <Layers className="mt-0.5 h-3 w-3 shrink-0 text-[#E10613]" />
-                <span>
-                  <strong className="text-[#0a0a0b]">{c.module}</strong> (<code>{c.local_url}</code>): {c.purpose}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

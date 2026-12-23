@@ -595,7 +595,7 @@ export function LandingPage({
                     </h2>
                   </div>
                   <p className="mt-1 text-xs text-neutral-500">
-                    {isVi ? 'Xác thực an toàn qua Aegis Auth OIDC' : 'Secured by Aegis Auth OIDC'}
+                    {isVi ? 'Đăng nhập để mở không gian làm việc của bạn' : 'Sign in to access your workspace'}
                   </p>
                 </div>
                 <button
@@ -631,10 +631,6 @@ export function LandingPage({
                   {isVi ? 'Tiếp tục với GitHub' : 'Continue with GitHub'}
                 </button>
               </div>
-
-              <p className="mt-5 text-center font-mono text-[10px] uppercase tracking-wider text-neutral-400">
-                OAuth 2.0 + PKCE · Zero Plaintext Credentials
-              </p>
             </motion.div>
           </motion.div>
         )}
