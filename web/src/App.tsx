@@ -8,6 +8,7 @@ import { McpConnectPanel } from './components/McpConnectPanel';
 import { ModuleAssemblyPanel } from './components/ModuleAssemblyPanel';
 import { SandboxInspector } from './components/SandboxInspector';
 import { StudioHeader } from './components/StudioHeader';
+import { StudioLoader } from './components/StudioLoader';
 import { useStudioEvents } from './hooks/useStudioEvents';
 import { getDict, type Locale } from './i18n';
 
@@ -111,21 +112,7 @@ export function App() {
   }
 
   if (!studio) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 bg-white text-sm text-neutral-600">
-        <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-[#0a0a0b]">
-          <span className="h-2 w-2 animate-pulse bg-[#E10613]" />
-          Loading Core Studio...
-        </div>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="border border-neutral-300 px-3 py-1 text-xs font-semibold text-[#0a0a0b] hover:border-[#0a0a0b]"
-        >
-          Back to Home
-        </button>
-      </div>
-    );
+    return <StudioLoader locale={locale} onCancel={handleSignOut} />;
   }
 
   return (
